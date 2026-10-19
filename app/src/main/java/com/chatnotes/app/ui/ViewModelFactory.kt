@@ -1,0 +1,26 @@
+package com.chatnotes.app.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import com.chatnotes.app.repository.NotesRepository
+import com.chatnotes.app.ui.chat.ChatViewModel
+import com.chatnotes.app.ui.chatlist.ChatListViewModel
+
+class ChatListViewModelFactory(
+    private val repository: NotesRepository
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return ChatListViewModel(repository) as T
+    }
+}
+
+class ChatViewModelFactory(
+    private val repository: NotesRepository,
+    private val chatId: Long
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return ChatViewModel(repository, chatId) as T
+    }
+}

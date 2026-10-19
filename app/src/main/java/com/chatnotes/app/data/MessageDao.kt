@@ -1,0 +1,30 @@
+package com.chatnotes.app.data
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MessageDao {
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
+    fun observeMessages(chatId: Long): Flow<List<Message>>
+
+    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
+    suspend fun getMessages(chatId: Long): List<Message>
+
+    @Insert
+    suspend fun insert(message: Message): Long
+
+    @Update
+    suspend fun update(message: Message)
+
+    @Delete
+    suspend fun delete(message: Message)
+
+    @Query("DELETE FROM messages WHERE chatId = :chatId")
+    suspend fun deleteAllForChat(chatId: Long)
+}
