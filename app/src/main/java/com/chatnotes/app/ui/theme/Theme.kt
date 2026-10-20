@@ -14,7 +14,8 @@ data class ChatNotesColors(
     val bubbleOutgoing: Color,
     val bubbleIncoming: Color,
     val chatBackground: Color,
-    val secondaryText: Color
+    val secondaryText: Color,
+    val primaryText: Color
 )
 
 private val LocalChatNotesColors = staticCompositionLocalOf {
@@ -23,7 +24,8 @@ private val LocalChatNotesColors = staticCompositionLocalOf {
         bubbleOutgoing = LightBubbleOutgoing,
         bubbleIncoming = LightBubbleIncoming,
         chatBackground = LightBackground,
-        secondaryText = LightSecondaryText
+        secondaryText = LightSecondaryText,
+        primaryText = LightPrimaryText
     )
 }
 
@@ -61,7 +63,8 @@ fun ChatNotesTheme(
             bubbleOutgoing = DarkBubbleOutgoing,
             bubbleIncoming = DarkBubbleIncoming,
             chatBackground = DarkBackground,
-            secondaryText = DarkSecondaryText
+            secondaryText = DarkSecondaryText,
+            primaryText = DarkPrimaryText
         )
     } else {
         ChatNotesColors(
@@ -69,7 +72,8 @@ fun ChatNotesTheme(
             bubbleOutgoing = LightBubbleOutgoing,
             bubbleIncoming = LightBubbleIncoming,
             chatBackground = LightBackground,
-            secondaryText = LightSecondaryText
+            secondaryText = LightSecondaryText,
+            primaryText = LightPrimaryText
         )
     }
 

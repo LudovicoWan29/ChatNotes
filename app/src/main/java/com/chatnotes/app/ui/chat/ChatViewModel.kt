@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 class ChatViewModel(
     private val repository: NotesRepository,
@@ -25,6 +28,24 @@ class ChatViewModel(
 
     val messages: StateFlow<List<Message>> = repository.observeMessages(chatId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val threadReplyCounts: StateFlow<Map<Long, Int>> = repository.observeThreadSummaries(chatId)
+        .map { summaries -> summaries.associate { it.messageId to it.replyCount } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val parentMessage: StateFlow<Message?> = chat
+        .filterNotNull()
+        .map { it.parentMessageId }
+        .distinctUntilChanged()
+        .map { parentId -> parentId?.let { repository.getMessage(it) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val originChatTitle: StateFlow<String?> = chat
+        .filterNotNull()
+        .map { it.parentChatId }
+        .distinctUntilChanged()
+        .map { parentChatId -> parentChatId?.let { repository.getOriginChatTitle(chatId) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val exportChannel = Channel<ExportRequest>(Channel.BUFFERED)
     val exportRequests: Flow<ExportRequest> = exportChannel.receiveAsFlow()
@@ -43,6 +64,14 @@ class ChatViewModel(
 
     fun deleteMessage(message: Message) {
         viewModelScope.launch { repository.deleteMessage(message) }
+    }
+
+    fun openThread(message: Message, onReady: (Long) -> Unit) {
+        viewModelScope.launch {
+            val title = if (message.text.length > 30) message.text.take(30) + "…" else message.text
+            val threadId = repository.getOrCreateThread(chatId, message.id, title)
+            onReady(threadId)
+        }
     }
 
     fun renameChat(title: String) {
@@ -64,12 +93,11 @@ class ChatViewModel(
 
     fun exportChat() {
         viewModelScope.launch {
-            val currentChat = chat.value ?: repository.getChat(chatId) ?: return@launch
-            val currentMessages = repository.getMessages(chatId)
+            val chatExport = repository.buildChatExport(chatId) ?: return@launch
             exportChannel.send(
                 ExportRequest(
-                    fileName = MarkdownExporter.suggestedFileName(currentChat.title),
-                    content = MarkdownExporter.exportChat(currentChat, currentMessages)
+                    fileName = MarkdownExporter.suggestedFileName(chatExport.chat.title),
+                    content = MarkdownExporter.exportChat(chatExport)
                 )
             )
         }

@@ -1,58 +1,54 @@
 package com.chatnotes.app.export
 
-import com.chatnotes.app.data.Chat
-import com.chatnotes.app.data.Message
 import com.chatnotes.app.util.DateTimeUtils
 import java.text.SimpleDateFormat
 import java.util.Locale
 
 object MarkdownExporter {
 
-    fun exportChat(chat: Chat, messages: List<Message>): String {
+    fun exportChat(chatExport: ChatExport): String {
         val sb = StringBuilder()
-        sb.append("# ${chat.emoji} ${chat.title}\n\n")
+        sb.append("# ${chatExport.chat.emoji} ${chatExport.chat.title}\n\n")
         sb.append(exportedOnLine())
-        sb.append(chatBody(messages))
-        return sb.toString()
-    }
-
-    fun exportAll(chats: List<Pair<Chat, List<Message>>>): String {
-        val sb = StringBuilder()
-        sb.append("# Chat Notes export\n\n")
-        sb.append(exportedOnLine())
-        chats.forEachIndexed { index, (chat, messages) ->
-            if (index > 0) sb.append("\n---\n\n")
-            sb.append("## ${chat.emoji} ${chat.title}\n\n")
-            sb.append(chatBody(messages))
-        }
+        sb.append(chatBody(chatExport.messages))
         return sb.toString()
     }
 
     private fun exportedOnLine(): String {
-        val now = SimpleDateFormat("d MMMM yyyy, HH:mm", Locale.getDefault()).format(System.currentTimeMillis())
-//        return "_Exported from Chat Notes on $now_\n\n"
-                return "_Exported from Chat Notes\n\n"
+        return "_Exported from Chat Notes\n\n"
     }
 
-    private fun chatBody(messages: List<Message>): String {
-        if (messages.isEmpty()) return "_No messages yet._\n\n"
+    private fun chatBody(messages: List<MessageExport>, depth: Int = 0): String {
+        if (messages.isEmpty()) return quotePrefix(depth) + "_No messages yet._\n\n"
 
         val sb = StringBuilder()
         var currentDayKey: Long? = null
 
-        for (message in messages) {
+        for (item in messages) {
+            val message = item.message
             val dayKey = DateTimeUtils.formatDayKey(message.createdAt)
             if (dayKey != currentDayKey) {
                 currentDayKey = dayKey
-                sb.append("### ${DateTimeUtils.formatDateLabel(message.createdAt)}\n\n")
+                sb.append(quotePrefix(depth))
+                sb.append("#".repeat(3 + depth))
+                sb.append(" ${DateTimeUtils.formatDateLabel(message.createdAt)}\n\n")
             }
             val time = DateTimeUtils.formatTime(message.createdAt)
             val edited = if (message.editedAt != null) " _(edited)_" else ""
-            val text = message.text.replace("\n", "  \n> ")
+            val text = message.text.replace("\n", "  \n" + quotePrefix(depth))
+            sb.append(quotePrefix(depth))
             sb.append("**$time** — $text$edited\n\n")
+
+            item.thread?.let { thread ->
+                sb.append(quotePrefix(depth + 1))
+                sb.append("**↳ Thread: ${thread.chat.emoji} ${thread.chat.title}**\n\n")
+                sb.append(chatBody(thread.messages, depth + 1))
+            }
         }
         return sb.toString()
     }
+
+    private fun quotePrefix(depth: Int): String = "> ".repeat(depth)
 
     fun suggestedFileName(title: String): String {
         val sanitized = title.trim()

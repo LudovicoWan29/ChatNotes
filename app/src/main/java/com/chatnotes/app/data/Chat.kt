@@ -11,5 +11,7 @@ data class Chat(
     val emoji: String,
     val colorSeed: Int,
     val createdAt: Long,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val parentChatId: Long? = null,
+    val parentMessageId: Long? = null
 )

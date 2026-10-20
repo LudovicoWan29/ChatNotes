@@ -15,8 +15,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,6 +48,7 @@ import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.NewChatDialog
 import com.chatnotes.app.ui.components.TextInputDialog
 import com.chatnotes.app.ui.rememberMarkdownExportLauncher
+import com.chatnotes.app.ui.rememberMarkdownFolderExportLauncher
 import com.chatnotes.app.ui.theme.chatColors
 import com.chatnotes.app.util.DateTimeUtils
 
@@ -53,9 +56,13 @@ import com.chatnotes.app.util.DateTimeUtils
 @Composable
 fun ChatListScreen(
     viewModel: ChatListViewModel,
-    onOpenChat: (Long) -> Unit
+    onOpenChat: (Long) -> Unit,
+    onOpenAbout: () -> Unit,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
 ) {
     val chatList by viewModel.chatList.collectAsState()
+    val categories by viewModel.categories.collectAsState()
     var showNewChatDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var topMenuExpanded by remember { mutableStateOf(false) }
@@ -63,6 +70,10 @@ fun ChatListScreen(
     val exportLauncher = rememberMarkdownExportLauncher()
     LaunchedEffect(viewModel) {
         viewModel.exportRequests.collect { request -> exportLauncher(request) }
+    }
+    val exportFolderLauncher = rememberMarkdownFolderExportLauncher()
+    LaunchedEffect(viewModel) {
+        viewModel.exportFolderRequests.collect { files -> exportFolderLauncher(files) }
     }
 
     Scaffold(
@@ -75,13 +86,23 @@ fun ChatListScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
+                    IconButton(onClick = onToggleTheme) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.WbSunny,
+                            contentDescription = if (isDarkTheme) "Switch to light theme" else "Switch to dark theme"
+                        )
+                    }
                     IconButton(onClick = { topMenuExpanded = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                     }
                     DropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("Export all chats as Markdown") },
+                            text = { Text("Export all chats as Markdown", color = MaterialTheme.chatColors.primaryText) },
                             onClick = { topMenuExpanded = false; viewModel.exportAllChats() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("About", color = MaterialTheme.chatColors.primaryText) },
+                            onClick = { topMenuExpanded = false; onOpenAbout() }
                         )
                     }
                 }
@@ -90,7 +111,7 @@ fun ChatListScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showNewChatDialog = true },
-                containerColor = MaterialTheme.chatColors.topBar,
+                containerColor = MaterialTheme.chatColors.bubbleOutgoing,
                 contentColor = Color.White
             ) {
                 Icon(Icons.Filled.Add, contentDescription = "New chat")
@@ -122,6 +143,8 @@ fun ChatListScreen(
 
     if (showNewChatDialog) {
         NewChatDialog(
+            categories = categories,
+            onAddCategory = { name, emoji, onCreated -> viewModel.addCategory(name, emoji, onCreated) },
             onDismiss = { showNewChatDialog = false },
             onCreate = { title, emoji ->
                 showNewChatDialog = false
@@ -132,7 +155,7 @@ fun ChatListScreen(
 
     renameTarget?.let { item ->
         TextInputDialog(
-            title = "Rename chat",
+            title = "Rename note",
             initialValue = item.title,
             confirmLabel = "Rename",
             onDismiss = { renameTarget = null },
@@ -202,12 +225,12 @@ private fun ChatRow(
 
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
             DropdownMenuItem(
-                text = { Text(if (item.pinned) "Unpin" else "Pin") },
+                text = { Text(if (item.pinned) "Unpin" else "Pin", color = MaterialTheme.chatColors.primaryText) },
                 onClick = { menuExpanded = false; onTogglePin() }
             )
-            DropdownMenuItem(text = { Text("Rename") }, onClick = { menuExpanded = false; onRename() })
-            DropdownMenuItem(text = { Text("Export as Markdown") }, onClick = { menuExpanded = false; onExport() })
-            DropdownMenuItem(text = { Text("Delete") }, onClick = { menuExpanded = false; onDelete() })
+            DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onRename() })
+            DropdownMenuItem(text = { Text("Export as Markdown", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onExport() })
+            DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onDelete() })
         }
     }
 }

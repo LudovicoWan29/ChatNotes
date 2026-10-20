@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,11 +26,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -42,10 +43,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.chatnotes.app.data.Message
 import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.DateSeparator
@@ -54,6 +65,7 @@ import com.chatnotes.app.ui.components.TextInputDialog
 import com.chatnotes.app.ui.rememberMarkdownExportLauncher
 import com.chatnotes.app.ui.theme.chatColors
 import com.chatnotes.app.util.DateTimeUtils
+import com.chatnotes.app.ui.components.ThreadContextBanner
 
 private sealed class ChatRowItem {
     data class DateHeader(val label: String) : ChatRowItem()
@@ -79,11 +91,16 @@ private fun buildRows(messages: List<Message>): List<ChatRowItem> {
 fun ChatScreen(
     viewModel: ChatViewModel,
     onBack: () -> Unit,
-    onChatDeleted: () -> Unit
+    onChatDeleted: () -> Unit,
+    onOpenThread: (Long) -> Unit,
+    onGoBackHome: () -> Unit
 ) {
     val chat by viewModel.chat.collectAsState()
     val messages by viewModel.messages.collectAsState()
     val clipboardManager = LocalClipboardManager.current
+    val threadReplyCounts by viewModel.threadReplyCounts.collectAsState()
+    val parentMessage by viewModel.parentMessage.collectAsState()
+    val originChatTitle by viewModel.originChatTitle.collectAsState()
 
     var inputText by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -94,6 +111,7 @@ fun ChatScreen(
 
     val listState = rememberLazyListState()
     val rows = remember(messages) { buildRows(messages) }
+    val inputFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(rows.size) {
         if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
@@ -105,6 +123,7 @@ fun ChatScreen(
     }
 
     val currentChat = chat ?: return
+    val displayTitle = if (currentChat.parentChatId != null) originChatTitle else currentChat.title
 
     Scaffold(
         topBar = {
@@ -118,7 +137,18 @@ fun ChatScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChatAvatar(emoji = currentChat.emoji, colorSeed = currentChat.colorSeed, size = 36.dp)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(currentChat.title, fontWeight = FontWeight.Medium)
+                        Column {
+                            displayTitle?.let { Text(it, fontWeight = FontWeight.Medium) }
+                            if (currentChat.parentChatId != null) {
+                                currentChat.title.let {
+                                    Text(
+                                        text = it.substringBefore('\n').take(30),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.8f)
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -128,43 +158,55 @@ fun ChatScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
+                    IconButton(onClick = { onGoBackHome() }) {
+                        Icon(Icons.Filled.Home, contentDescription = "Home")
+                    }
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Rename") }, onClick = { menuExpanded = false; showRenameDialog = true })
+                        DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showRenameDialog = true })
                         DropdownMenuItem(
-                            text = { Text("Export as Markdown") },
+                            text = { Text("Export as Markdown", color = MaterialTheme.chatColors.primaryText) },
                             onClick = { menuExpanded = false; viewModel.exportChat() }
                         )
-                        DropdownMenuItem(text = { Text("Clear messages") }, onClick = { menuExpanded = false; showClearConfirm = true })
-                        DropdownMenuItem(text = { Text("Delete chat") }, onClick = { menuExpanded = false; showDeleteConfirm = true })
+                        DropdownMenuItem(text = { Text("Clear messages", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showClearConfirm = true })
+                        DropdownMenuItem(text = { Text("Delete chat", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showDeleteConfirm = true })
                     }
                 }
             )
         },
         bottomBar = {
-            Surface(
+            TextField(
+                value = inputText,
+                onValueChange = { inputText = it },
                 modifier = Modifier
+                    .fillMaxWidth()
                     .navigationBarsPadding()
-                    .imePadding(),
-                shadowElevation = 4.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    OutlinedTextField(
-                        value = inputText,
-                        onValueChange = { inputText = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(max = 140.dp),
-                        placeholder = { Text("Write a note…") }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    .imePadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                    .heightIn(max = 140.dp)
+                    .focusRequester(inputFocusRequester)
+                    .onGloballyPositioned {
+                        if (messages.isEmpty()) {
+                            inputFocusRequester.requestFocus()
+                        }
+                    },
+                placeholder = { Text("Write a note…") },
+                shape = RoundedCornerShape(28.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    disabledContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    focusedTextColor = MaterialTheme.chatColors.primaryText,
+                    unfocusedTextColor = MaterialTheme.chatColors.primaryText,
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface
+                ),
+                trailingIcon = {
                     IconButton(
                         onClick = {
                             if (inputText.isNotBlank()) {
@@ -176,52 +218,65 @@ fun ChatScreen(
                         Icon(
                             Icons.AutoMirrored.Filled.Send,
                             contentDescription = "Send",
-                            tint = MaterialTheme.chatColors.topBar
+                            tint = MaterialTheme.chatColors.bubbleOutgoing
                         )
                     }
-                }
-            }
+                },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+            )
         }
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (rows.isEmpty()) {
-                Text(
-                    text = "No notes yet. Write your first message below.",
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    color = MaterialTheme.chatColors.secondaryText
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                ) {
-                    items(rows) { row ->
-                        when (row) {
-                            is ChatRowItem.DateHeader -> DateSeparator(label = row.label)
-                            is ChatRowItem.MessageItem -> MessageBubble(
-                                message = row.message,
-                                modifier = Modifier.padding(vertical = 2.dp),
-                                onEdit = { editTarget = row.message },
-                                onDelete = { viewModel.deleteMessage(row.message) },
-                                onCopy = { clipboardManager.setText(AnnotatedString(row.message.text)) }
-                            )
+//            parentMessage?.let { ThreadContextBanner(parentMessageText = it.text) }
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (rows.isEmpty()) {
+                    Text(
+                        text = "No notes yet. Write your first message below.",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        color = MaterialTheme.chatColors.secondaryText
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        items(rows) { row ->
+                            when (row) {
+                                is ChatRowItem.DateHeader -> DateSeparator(label = row.label)
+                                is ChatRowItem.MessageItem -> MessageBubble(
+                                    message = row.message,
+                                    modifier = Modifier.padding(vertical = 2.dp),
+                                    hasThread = threadReplyCounts.containsKey(row.message.id),
+                                    onEdit = { editTarget = row.message },
+                                    onDelete = { viewModel.deleteMessage(row.message) },
+                                    onCopy = { clipboardManager.setText(AnnotatedString(row.message.text)) },
+                                    onOpenThread = {
+                                        viewModel.openThread(row.message) { threadId ->
+                                            onOpenThread(
+                                                threadId
+                                            )
+                                        }
+                                    }
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
+            } // Box
+        } // Column
     }
 
     if (showRenameDialog) {
         TextInputDialog(
-            title = "Rename chat",
+            title = "Rename note",
             initialValue = currentChat.title,
             confirmLabel = "Rename",
             onDismiss = { showRenameDialog = false },

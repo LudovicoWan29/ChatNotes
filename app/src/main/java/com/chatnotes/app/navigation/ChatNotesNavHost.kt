@@ -14,15 +14,21 @@ import com.chatnotes.app.ui.chat.ChatScreen
 import com.chatnotes.app.ui.chat.ChatViewModel
 import com.chatnotes.app.ui.chatlist.ChatListScreen
 import com.chatnotes.app.ui.chatlist.ChatListViewModel
+import com.chatnotes.app.ui.about.AboutScreen
 
 private object Routes {
     const val CHAT_LIST = "chatList"
     const val CHAT = "chat/{chatId}"
+    const val ABOUT = "about"
     fun chat(chatId: Long) = "chat/$chatId"
 }
 
 @Composable
-fun ChatNotesNavHost(repository: NotesRepository) {
+fun ChatNotesNavHost(
+    repository: NotesRepository,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
     val navController = rememberNavController()
 
     NavHost(navController = navController, startDestination = Routes.CHAT_LIST) {
@@ -30,7 +36,10 @@ fun ChatNotesNavHost(repository: NotesRepository) {
             val viewModel: ChatListViewModel = viewModel(factory = ChatListViewModelFactory(repository))
             ChatListScreen(
                 viewModel = viewModel,
-                onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) }
+                onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
+                onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme
             )
         }
         composable(
@@ -47,8 +56,14 @@ fun ChatNotesNavHost(repository: NotesRepository) {
                 onBack = { navController.popBackStack() },
                 onChatDeleted = {
                     navController.popBackStack(Routes.CHAT_LIST, inclusive = false)
-                }
+                },
+                onOpenThread = { threadId -> navController.navigate(Routes.chat(threadId)) },
+                onGoBackHome = { navController.popBackStack(Routes.CHAT_LIST, inclusive = false) }
+
             )
+        }
+        composable(Routes.ABOUT) {
+            AboutScreen(onBack = { navController.popBackStack() })
         }
     }
 }

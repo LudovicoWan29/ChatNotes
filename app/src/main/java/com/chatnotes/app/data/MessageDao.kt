@@ -16,6 +16,9 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
     suspend fun getMessages(chatId: Long): List<Message>
 
+    @Query("SELECT * FROM messages WHERE id = :messageId")
+    suspend fun getMessage(messageId: Long): Message?
+
     @Insert
     suspend fun insert(message: Message): Long
 

@@ -2,6 +2,7 @@ package com.chatnotes.app.ui.chatlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chatnotes.app.data.Category
 import com.chatnotes.app.data.Chat
 import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.export.ExportRequest
@@ -26,8 +27,27 @@ class ChatListViewModel(
     val chatList: StateFlow<List<ChatListItem>> = repository.observeChatList()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val categories: StateFlow<List<Category>> = repository.observeCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        viewModelScope.launch { repository.ensureDefaultCategories() }
+    }
+
+    fun addCategory(name: String, emoji: String, onCreated: (Category) -> Unit) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            val category = repository.addCategory(trimmed, emoji)
+            onCreated(category)
+        }
+    }
+
     private val exportChannel = Channel<ExportRequest>(Channel.BUFFERED)
     val exportRequests: Flow<ExportRequest> = exportChannel.receiveAsFlow()
+
+    private val exportFolderChannel = Channel<List<ExportRequest>>(Channel.BUFFERED)
+    val exportFolderRequests: Flow<List<ExportRequest>> = exportFolderChannel.receiveAsFlow()
 
     fun createChat(title: String, emoji: String, onCreated: (Long) -> Unit) {
         val trimmed = title.trim().ifBlank { "New chat" }
@@ -55,12 +75,11 @@ class ChatListViewModel(
 
     fun exportChat(chatId: Long) {
         viewModelScope.launch {
-            val chat = repository.getChat(chatId) ?: return@launch
-            val messages = repository.getMessages(chatId)
+            val chatExport = repository.buildChatExport(chatId) ?: return@launch
             exportChannel.send(
                 ExportRequest(
-                    fileName = MarkdownExporter.suggestedFileName(chat.title),
-                    content = MarkdownExporter.exportChat(chat, messages)
+                    fileName = MarkdownExporter.suggestedFileName(chatExport.chat.title),
+                    content = MarkdownExporter.exportChat(chatExport)
                 )
             )
         }
@@ -68,14 +87,14 @@ class ChatListViewModel(
 
     fun exportAllChats() {
         viewModelScope.launch {
-            val chats = repository.getAllChats()
-            val pairs = chats.map { chat -> chat to repository.getMessages(chat.id) }
-            exportChannel.send(
+            val chatExports = repository.buildAllChatsExport()
+            val files = chatExports.map { chatExport ->
                 ExportRequest(
-                    fileName = MarkdownExporter.suggestedFileNameForAll(),
-                    content = MarkdownExporter.exportAll(pairs)
+                    fileName = MarkdownExporter.suggestedFileName(chatExport.chat.title),
+                    content = MarkdownExporter.exportChat(chatExport)
                 )
-            )
+            }
+            exportFolderChannel.send(files)
         }
     }
 }
