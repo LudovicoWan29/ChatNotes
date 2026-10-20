@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.chatnotes.app.data.Message
@@ -80,7 +81,7 @@ fun MessageBubble(
                             onClick = {},
                             onLongClick = { menuExpanded = true }
                         )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = message.text,
@@ -120,8 +121,8 @@ fun MessageBubble(
                 }
             } // Box
             if (hasThread) {
-                Spacer(modifier = Modifier.width(6.dp))
-                IconButton(onClick = onOpenThread) {
+                Spacer(modifier = Modifier.width(3.dp))
+                IconButton(onClick = onOpenThread, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                         contentDescription = "Open thread",
