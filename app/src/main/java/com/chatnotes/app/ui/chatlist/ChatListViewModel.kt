@@ -43,6 +43,10 @@ class ChatListViewModel(
         }
     }
 
+    fun deleteCategory(category: Category) {
+        viewModelScope.launch { repository.deleteCategory(category) }
+    }
+
     private val exportChannel = Channel<ExportRequest>(Channel.BUFFERED)
     val exportRequests: Flow<ExportRequest> = exportChannel.receiveAsFlow()
 

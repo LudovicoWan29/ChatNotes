@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -38,6 +41,7 @@ import com.chatnotes.app.data.Category
 fun NewChatDialog(
     categories: List<Category>,
     onAddCategory: (name: String, emoji: String, onCreated: (Category) -> Unit) -> Unit,
+    onDeleteCategory: (Category) -> Unit,
     onDismiss: () -> Unit,
     onCreate: (title: String, emoji: String) -> Unit
 ) {
@@ -146,6 +150,18 @@ fun NewChatDialog(
                                     text = { Text(category.name) },
                                     leadingIcon = {
                                         Icon(imageVector = iconForEmoji(category.emoji), contentDescription = null)
+                                    },
+                                    trailingIcon = {
+                                        IconButton(
+                                            onClick = {
+                                                if (selectedCategory?.id == category.id) {
+                                                    selectedCategory = null
+                                                }
+                                                onDeleteCategory(category)
+                                            }
+                                        ) {
+                                            Icon(imageVector = Icons.Filled.Delete, contentDescription = "Delete category")
+                                        }
                                     },
                                     onClick = {
                                         selectedCategory = category

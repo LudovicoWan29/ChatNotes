@@ -145,6 +145,7 @@ fun ChatListScreen(
         NewChatDialog(
             categories = categories,
             onAddCategory = { name, emoji, onCreated -> viewModel.addCategory(name, emoji, onCreated) },
+            onDeleteCategory = { category -> viewModel.deleteCategory(category) },
             onDismiss = { showNewChatDialog = false },
             onCreate = { title, emoji ->
                 showNewChatDialog = false

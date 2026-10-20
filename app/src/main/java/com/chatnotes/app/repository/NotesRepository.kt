@@ -36,6 +36,8 @@ class NotesRepository(
         return Category(id = id, name = name, emoji = emoji)
     }
 
+    suspend fun deleteCategory(category: Category) = categoryDao.delete(category)
+
     fun observeChat(chatId: Long): Flow<Chat?> = chatDao.observeChat(chatId)
 
     fun observeMessages(chatId: Long): Flow<List<Message>> = messageDao.observeMessages(chatId)
