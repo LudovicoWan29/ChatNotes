@@ -165,7 +165,6 @@ fun ChatScreen(
                         Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showRenameDialog = true })
                         DropdownMenuItem(
                             text = { Text("Export as Markdown", color = MaterialTheme.chatColors.primaryText) },
                             onClick = { menuExpanded = false; viewModel.exportChat() }
