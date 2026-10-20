@@ -88,21 +88,21 @@ fun MessageBubble(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.chatColors.primaryText
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (message.editedAt != null) {
-                            Text(
-                                text = "edited ",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.chatColors.secondaryText
-                            )
-                        }
-                        Text(
-                            text = DateTimeUtils.formatTime(message.createdAt),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.chatColors.secondaryText,
-                            textAlign = TextAlign.End
-                        )
-                    }
+//                    Row(verticalAlignment = Alignment.CenterVertically) {
+//                        if (message.editedAt != null) {
+//                            Text(
+//                                text = "edited ",
+//                                style = MaterialTheme.typography.labelSmall,
+//                                color = MaterialTheme.chatColors.secondaryText
+//                            )
+//                        }
+//                        Text(
+//                            text = DateTimeUtils.formatTime(message.createdAt),
+//                            style = MaterialTheme.typography.labelSmall,
+//                            color = MaterialTheme.chatColors.secondaryText,
+//                            textAlign = TextAlign.End
+//                        )
+//                    }
                 }
 
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
