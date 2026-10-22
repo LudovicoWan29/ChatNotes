@@ -3,13 +3,13 @@ package com.chatnotes.app.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Light theme
-val LightPrimary = Color(0xFF0288D1)
+val LightPrimary = Color(0xff18971a)
 val LightPrimaryContainer = Color(0xFF29B6F6)
 val LightOnPrimary = Color(0xFFFFFFFF)
 val LightBackground = Color(0xFFECE5DD)
 val LightSurface = Color(0xFFFFFFFF)
 val LightTopBar = Color(0xff18971a)
-val LightBubbleOutgoing = Color(0x67AFD4FF)
+val LightBubbleOutgoing = Color(0xff8fc0d8)
 val LightBubbleIncoming = Color(0xFFFFFFFF)
 val LightOnSurface = Color(0xFF111B21)
 val LightOnSurfaceVariant = Color(0xFF616161)

@@ -18,12 +18,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -57,10 +58,24 @@ fun NewChatDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Name") },
+//                    label = { Text("Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    placeholder = { Text("Name…") },
+                    shape = RoundedCornerShape(10.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                        focusedTextColor = MaterialTheme.chatColors.primaryText,
+                        unfocusedTextColor = MaterialTheme.chatColors.primaryText,
+                        focusedPlaceholderColor = MaterialTheme.chatColors.placeholder,
+                        unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
+                    ),
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -83,7 +98,8 @@ fun NewChatDialog(
                                 selectedTagIds + tag.id
                             }
                         },
-                        maxSelectable = MAX_TAGS_PER_CHAT
+                        maxSelectable = MAX_TAGS_PER_CHAT,
+                        buttonColor = MaterialTheme.chatColors.primaryText
                     )
                 }
 
@@ -124,7 +140,7 @@ private fun IconPickerDropdown(selectedEmoji: String?, onSelect: (String) -> Uni
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (selectedEmoji == null) {
-                Text(text = "Icon", color = MaterialTheme.chatColors.secondaryText)
+                Text(text = "Icon", color = MaterialTheme.chatColors.primaryText)
             } else {
                 Icon(
                     imageVector = iconForEmoji(selectedEmoji),
@@ -139,12 +155,18 @@ private fun IconPickerDropdown(selectedEmoji: String?, onSelect: (String) -> Uni
                 tint = if (selectedEmoji == null) MaterialTheme.chatColors.secondaryText else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+        AppDropdownMenu(
+                expanded = expanded, onDismissRequest = { expanded = false },
+                modifier = Modifier.padding(2.dp, 2.dp)
+            ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 CHAT_ICON_OPTIONS.chunked(4).forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
                     ) {
                         row.forEach { option ->
                             IconGridOption(
@@ -157,7 +179,6 @@ private fun IconPickerDropdown(selectedEmoji: String?, onSelect: (String) -> Uni
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
                 }
             }
         }

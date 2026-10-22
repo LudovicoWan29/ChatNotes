@@ -1,5 +1,12 @@
 package com.chatnotes.app.ui.chat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,7 +30,6 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextSnippet
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
@@ -54,6 +60,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.filled.DragIndicator
@@ -69,6 +77,7 @@ import sh.calvin.reorderable.ReorderableItem
 
 import com.chatnotes.app.export.ExportFormat
 import com.chatnotes.app.data.Message
+import com.chatnotes.app.ui.components.AppDropdownMenu
 import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.ExportAction
 import com.chatnotes.app.ui.components.ExportBottomSheet
@@ -166,7 +175,7 @@ fun ChatScreen(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text("Export", color = MaterialTheme.chatColors.primaryText) },
                             onClick = { menuExpanded = false; showExportSheet = true }
@@ -214,7 +223,7 @@ fun ChatScreen(
                             }
                         },
                     placeholder = { Text("Write a note…") },
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(22.dp),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -228,19 +237,23 @@ fun ChatScreen(
                         unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
                     ),
                     trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                if (inputText.isNotBlank()) {
+                        AnimatedVisibility(
+                            visible = inputText.isNotBlank(),
+                            enter = scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                            exit = scaleOut() + fadeOut()
+                        ) {
+                            IconButton(
+                                onClick = {
                                     viewModel.sendMessage(inputText)
                                     inputText = ""
                                 }
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = "Send",
+                                    tint = MaterialTheme.chatColors.primary
+                                )
                             }
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "Send",
-                                tint = MaterialTheme.chatColors.bubbleOutgoing
-                            )
                         }
                     },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
@@ -318,6 +331,7 @@ fun ChatScreen(
 
     if (showExportSheet) {
         ExportBottomSheet(
+            title = "Export & share",
             subtitle = currentChat.title,
             actions = listOf(
                 ExportAction(

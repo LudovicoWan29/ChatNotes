@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -29,11 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.ui.theme.chatColors
 
-/** A pill button ("Tags ▾") that opens a checkable, colored-dot multi-select menu. */
+/** A pill button ("Tags ▾", or an icon + ▾) that opens a checkable, colored-dot multi-select menu. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TagsDropdownButton(
@@ -42,14 +42,11 @@ fun TagsDropdownButton(
     onToggle: (Tag) -> Unit,
     modifier: Modifier = Modifier,
     label: String = "Tags",
-    maxSelectable: Int = Int.MAX_VALUE
+    icon: ImageVector? = null,
+    maxSelectable: Int = Int.MAX_VALUE,
+    buttonColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val buttonColor = if (selectedTagIds.isEmpty()) {
-        MaterialTheme.chatColors.secondaryText
-    } else {
-        MaterialTheme.chatColors.bubbleOutgoing
-    }
 
     Box(modifier = modifier) {
         Row(
@@ -60,10 +57,14 @@ fun TagsDropdownButton(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = label, color = buttonColor)
+            if (icon != null) {
+                Icon(imageVector = icon, contentDescription = label, tint = buttonColor)
+            } else {
+                Text(text = label, color = buttonColor)
+            }
             Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = "$label dropdown", tint = buttonColor)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             tags.forEach { tag ->
                 val checked = tag.id in selectedTagIds
                 val enabled = checked || selectedTagIds.size < maxSelectable
@@ -104,6 +105,7 @@ fun TagChip(tag: Tag, modifier: Modifier = Modifier) {
     val color = Color(tag.color)
     Box(
         modifier = modifier
+            .background(color = color.copy(alpha = 0.20f), shape = RoundedCornerShape(50))
             .border(width = 1.dp, color = color, shape = RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 1.dp)
     ) {

@@ -37,6 +37,7 @@ data class ExportAction(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportBottomSheet(
+    title: String,
     subtitle: String,
     actions: List<ExportAction>,
     onDismiss: () -> Unit
@@ -48,7 +49,7 @@ fun ExportBottomSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
-            Text("Export & share", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            Text(title, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,

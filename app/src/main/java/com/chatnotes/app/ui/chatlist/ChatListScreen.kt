@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Restore
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -66,6 +66,7 @@ import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.data.MAX_TAGS_PER_CHAT
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.export.ExportFormat
+import com.chatnotes.app.ui.components.AppDropdownMenu
 import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.ExportAction
 import com.chatnotes.app.ui.components.ExportBottomSheet
@@ -149,7 +150,7 @@ fun ChatListScreen(
                     IconButton(onClick = { topMenuExpanded = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                     }
-                    DropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                    AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
                         DropdownMenuItem(
                             text = { Text("Export all chats", color = MaterialTheme.chatColors.primaryText) },
                             onClick = { topMenuExpanded = false; showExportAllSheet = true }
@@ -169,7 +170,7 @@ fun ChatListScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showNewChatDialog = true },
-                containerColor = MaterialTheme.chatColors.bubbleOutgoing,
+                containerColor = MaterialTheme.chatColors.primary,
                 contentColor = Color.White
             ) {
                 Icon(Icons.Filled.Add, contentDescription = "New chat")
@@ -217,6 +218,7 @@ fun ChatListScreen(
                 TagsDropdownButton(
                     tags = tags,
                     selectedTagIds = selectedTagIds,
+                    icon = Icons.Filled.FilterList,
                     onToggle = { tag ->
                         selectedTagIds = if (tag.id in selectedTagIds) {
                             selectedTagIds - tag.id
@@ -259,18 +261,19 @@ fun ChatListScreen(
 
     if (showExportAllSheet) {
         ExportBottomSheet(
-            subtitle = "All chats",
+            title = "Export & share",
+            subtitle = "All notes",
             actions = listOf(
                 ExportAction(
                     icon = Icons.Filled.Description,
                     title = "Export as MD",
-                    subtitle = "One Markdown file per chat",
+                    subtitle = "One Markdown file per note",
                     onClick = { viewModel.exportAllChats(ExportFormat.MARKDOWN) }
                 ),
                 ExportAction(
                     icon = Icons.Filled.TextSnippet,
                     title = "Export as TXT",
-                    subtitle = "One plain text file per chat",
+                    subtitle = "One plain text file per note",
                     onClick = { viewModel.exportAllChats(ExportFormat.PLAIN_TEXT) }
                 )
             ),
@@ -280,6 +283,7 @@ fun ChatListScreen(
 
     exportTarget?.let { item ->
         ExportBottomSheet(
+            title = "Export & share",
             subtitle = item.title,
             actions = listOf(
                 ExportAction(
@@ -307,7 +311,8 @@ fun ChatListScreen(
 
     if (showBackupSheet) {
         ExportBottomSheet(
-            subtitle = "All chats, in one file",
+            title = "Backup Notes",
+            subtitle = "All notes, in one file",
             actions = listOf(
                 ExportAction(
                     icon = Icons.Filled.Backup,
@@ -318,7 +323,7 @@ fun ChatListScreen(
                 ExportAction(
                     icon = Icons.Filled.Restore,
                     title = "Import from Backup",
-                    subtitle = "Add chats from a backup file",
+                    subtitle = "Add notes from a backup file",
                     onClick = { restoreLauncher() }
                 )
             ),
@@ -472,7 +477,7 @@ private fun ChatRow(
             }
         }
 
-        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+        AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
             DropdownMenuItem(
                 text = { Text(if (item.pinned) "Unpin" else "Pin", color = MaterialTheme.chatColors.primaryText) },
                 onClick = { menuExpanded = false; onTogglePin() }

@@ -17,7 +17,8 @@ data class ChatNotesColors(
     val secondaryText: Color,
     val primaryText: Color,
     val placeholder: Color,
-    val iconBackground: Color
+    val iconBackground: Color,
+    val primary: Color
 )
 
 private val LocalChatNotesColors = staticCompositionLocalOf {
@@ -29,7 +30,8 @@ private val LocalChatNotesColors = staticCompositionLocalOf {
         secondaryText = LightSecondaryText,
         primaryText = LightPrimaryText,
         placeholder = LightPlaceholder,
-        iconBackground = LightIconBackground
+        iconBackground = LightIconBackground,
+        primary = LightPrimary
     )
 }
 
@@ -72,7 +74,8 @@ fun ChatNotesTheme(
             secondaryText = DarkSecondaryText,
             primaryText = DarkPrimaryText,
             placeholder = DarkPlaceholder,
-            iconBackground = DarkIconBackground
+            iconBackground = DarkIconBackground,
+            primary = DarkPrimary
         )
     } else {
         ChatNotesColors(
@@ -83,7 +86,8 @@ fun ChatNotesTheme(
             secondaryText = LightSecondaryText,
             primaryText = LightPrimaryText,
             placeholder = LightPlaceholder,
-            iconBackground = LightIconBackground
+            iconBackground = LightIconBackground,
+            primary = LightPrimary
         )
     }
 
