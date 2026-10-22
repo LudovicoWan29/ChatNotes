@@ -1,9 +1,8 @@
 package com.chatnotes.app.data
 
 /**
- * Chat row for the chat list screen, enriched with a preview of the last message.
- * Produced by a raw join query rather than a Room relation, since it needs
- * aggregate/last-row data from the messages table.
+ * Chat row for the chat list screen, enriched with the timestamp of the most
+ * recent activity (a new message, or an edit to an existing one) in that chat.
  */
 data class ChatListItem(
     val id: Long,
@@ -12,7 +11,5 @@ data class ChatListItem(
     val colorSeed: Int,
     val pinned: Boolean,
     val createdAt: Long,
-    val lastMessageText: String?,
-    val lastMessageAt: Long?,
-    val messageCount: Int
+    val lastActivityAt: Long?
 )

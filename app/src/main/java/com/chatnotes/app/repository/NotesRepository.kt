@@ -1,15 +1,22 @@
 package com.chatnotes.app.repository
 
-import com.chatnotes.app.data.Category
-import com.chatnotes.app.data.CategoryDao
+import androidx.room.withTransaction
+import com.chatnotes.app.backup.BackupChat
+import com.chatnotes.app.backup.BackupMessage
+import com.chatnotes.app.backup.BackupPayload
+import com.chatnotes.app.data.AppDatabase
 import com.chatnotes.app.data.Chat
 import com.chatnotes.app.data.ChatDao
 import com.chatnotes.app.data.ChatListItem
-import com.chatnotes.app.data.DEFAULT_CATEGORIES
+import com.chatnotes.app.data.ChatTagCrossRef
+import com.chatnotes.app.data.DEFAULT_TAGS
 import com.chatnotes.app.data.Message
 import com.chatnotes.app.data.MessageDao
+import com.chatnotes.app.data.Tag
+import com.chatnotes.app.data.TagDao
 import com.chatnotes.app.data.ThreadSummary
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 import com.chatnotes.app.export.ChatExport
 import com.chatnotes.app.export.MessageExport
@@ -17,26 +24,30 @@ import com.chatnotes.app.export.MessageExport
 class NotesRepository(
     private val chatDao: ChatDao,
     private val messageDao: MessageDao,
-    private val categoryDao: CategoryDao
+    private val tagDao: TagDao,
+    private val appDatabase: AppDatabase
 ) {
-    fun observeChatList(): Flow<List<ChatListItem>> = chatDao.observeChatList()
+    fun observeChatList(query: String): Flow<List<ChatListItem>> = chatDao.observeChatList(query)
 
-    fun observeCategories(): Flow<List<Category>> = categoryDao.observeCategories()
+    fun observeTags(): Flow<List<Tag>> = tagDao.observeTags()
 
-    suspend fun ensureDefaultCategories() {
-        if (categoryDao.count() == 0) {
-            DEFAULT_CATEGORIES.forEach { (name, emoji) ->
-                categoryDao.insert(Category(name = name, emoji = emoji))
-            }
+    fun observeChatTags(): Flow<Map<Long, List<Tag>>> = tagDao.observeChatTagRows()
+        .map { rows -> rows.groupBy({ it.chatId }, { Tag(id = it.id, name = it.name, color = it.color) }) }
+
+    suspend fun ensureDefaultTags() {
+        if (tagDao.count() == 0) {
+            DEFAULT_TAGS.forEach { (name, color) -> tagDao.insert(Tag(name = name, color = color)) }
         }
     }
 
-    suspend fun addCategory(name: String, emoji: String): Category {
-        val id = categoryDao.insert(Category(name = name, emoji = emoji))
-        return Category(id = id, name = name, emoji = emoji)
-    }
+    suspend fun getTagIdsForChat(chatId: Long): List<Long> = tagDao.getTagIdsForChat(chatId)
 
-    suspend fun deleteCategory(category: Category) = categoryDao.delete(category)
+    suspend fun setTagsForChat(chatId: Long, tagIds: List<Long>) {
+        appDatabase.withTransaction {
+            tagDao.clearTagsForChat(chatId)
+            tagDao.insertCrossRefs(tagIds.map { ChatTagCrossRef(chatId = chatId, tagId = it) })
+        }
+    }
 
     fun observeChat(chatId: Long): Flow<Chat?> = chatDao.observeChat(chatId)
 
@@ -64,6 +75,67 @@ class NotesRepository(
             MessageExport(message, threadChat?.let { buildChatExportTree(it) })
         }
         return ChatExport(chat, messageExports)
+    }
+
+    suspend fun buildBackup(): BackupPayload {
+        val chats = chatDao.getTopLevelChats().map { buildBackupChatTree(it) }
+        return BackupPayload(exportedAt = System.currentTimeMillis(), chats = chats)
+    }
+
+    private suspend fun buildBackupChatTree(chat: Chat): BackupChat {
+        val messages = messageDao.getMessages(chat.id).map { message ->
+            val threadChat = chatDao.getThreadForMessage(message.id)
+            BackupMessage(
+                text = message.text,
+                createdAt = message.createdAt,
+                editedAt = message.editedAt,
+                thread = threadChat?.let { buildBackupChatTree(it) }
+            )
+        }
+        return BackupChat(
+            title = chat.title,
+            emoji = chat.emoji,
+            colorSeed = chat.colorSeed,
+            createdAt = chat.createdAt,
+            pinned = chat.pinned,
+            messages = messages
+        )
+    }
+
+    /** Merge-only restore: everything in the payload is added as new, nothing existing is touched or removed. */
+    suspend fun restoreBackup(payload: BackupPayload) {
+        appDatabase.withTransaction {
+            payload.chats.forEach { backupChat ->
+                insertBackupChatTree(backupChat, parentChatId = null, parentMessageId = null)
+            }
+        }
+    }
+
+    private suspend fun insertBackupChatTree(backupChat: BackupChat, parentChatId: Long?, parentMessageId: Long?) {
+        val chatId = chatDao.insert(
+            Chat(
+                title = backupChat.title,
+                emoji = backupChat.emoji,
+                colorSeed = backupChat.colorSeed,
+                createdAt = backupChat.createdAt,
+                pinned = backupChat.pinned,
+                parentChatId = parentChatId,
+                parentMessageId = parentMessageId
+            )
+        )
+        backupChat.messages.forEach { backupMessage ->
+            val messageId = messageDao.insert(
+                Message(
+                    chatId = chatId,
+                    text = backupMessage.text,
+                    createdAt = backupMessage.createdAt,
+                    editedAt = backupMessage.editedAt
+                )
+            )
+            backupMessage.thread?.let { threadBackupChat ->
+                insertBackupChatTree(threadBackupChat, parentChatId = chatId, parentMessageId = messageId)
+            }
+        }
     }
 
     // Returns the initial chat that originated all the pathway to current chat
@@ -122,13 +194,20 @@ class NotesRepository(
     }
 
     suspend fun sendMessage(chatId: Long, text: String) {
+        val nextOrder = messageDao.getMaxSortOrder(chatId) + 1
         messageDao.insert(
             Message(
                 chatId = chatId,
                 text = text,
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                sortOrder = nextOrder
             )
         )
+    }
+
+    suspend fun reorderMessages(messages: List<Message>) {
+        val reordered = messages.mapIndexed { index, message -> message.copy(sortOrder = index.toLong()) }
+        messageDao.updateAll(reordered)
     }
 
     suspend fun editMessage(message: Message, newText: String) {

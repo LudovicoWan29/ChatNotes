@@ -1,62 +1,53 @@
 package com.chatnotes.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.chatnotes.app.data.Category
+import com.chatnotes.app.data.MAX_TAGS_PER_CHAT
+import com.chatnotes.app.data.Tag
+import com.chatnotes.app.ui.theme.chatColors
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NewChatDialog(
-    categories: List<Category>,
-    onAddCategory: (name: String, emoji: String, onCreated: (Category) -> Unit) -> Unit,
-    onDeleteCategory: (Category) -> Unit,
+    tags: List<Tag>,
     onDismiss: () -> Unit,
-    onCreate: (title: String, emoji: String) -> Unit
+    onCreate: (title: String, emoji: String, tagIds: List<Long>) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf<Category?>(null) }
-    var dropdownExpanded by remember { mutableStateOf(false) }
-    var addingCategory by remember { mutableStateOf(false) }
-    var newCategoryName by remember { mutableStateOf("") }
-    var newCategoryEmoji by remember { mutableStateOf(CHAT_ICON_OPTIONS.first().emoji) }
-
-    LaunchedEffect(categories) {
-        if (selectedCategory == null) {
-            selectedCategory = categories.firstOrNull()
-        }
-    }
+    var selectedEmoji by remember { mutableStateOf<String?>(null) }
+    var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -74,117 +65,43 @@ fun NewChatDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                if (addingCategory) {
-                    OutlinedTextField(
-                        value = newCategoryName,
-                        onValueChange = { newCategoryName = it },
-                        label = { Text("New category name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconPickerDropdown(
+                        selectedEmoji = selectedEmoji,
+                        onSelect = { selectedEmoji = it }
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        CHAT_ICON_OPTIONS.forEach { option ->
-                            EmojiOption(
-                                option = option,
-                                selected = option.emoji == newCategoryEmoji,
-                                onClick = { newCategoryEmoji = option.emoji }
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = { addingCategory = false; newCategoryName = "" }) {
-                            Text("Cancel")
-                        }
-                        TextButton(
-                            enabled = newCategoryName.isNotBlank(),
-                            onClick = {
-                                onAddCategory(newCategoryName, newCategoryEmoji) { created ->
-                                    selectedCategory = created
-                                    addingCategory = false
-                                    newCategoryName = ""
-                                }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    TagsDropdownButton(
+                        tags = tags,
+                        selectedTagIds = selectedTagIds,
+                        onToggle = { tag ->
+                            selectedTagIds = if (tag.id in selectedTagIds) {
+                                selectedTagIds - tag.id
+                            } else {
+                                selectedTagIds + tag.id
                             }
-                        ) {
-                            Text("Add")
-                        }
-                    }
-                } else {
-                    ExposedDropdownMenuBox(
-                        expanded = dropdownExpanded,
-                        onExpandedChange = { dropdownExpanded = it }
+                        },
+                        maxSelectable = MAX_TAGS_PER_CHAT
+                    )
+                }
+
+                val selectedTags = tags.filter { it.id in selectedTagIds }
+                if (selectedTags.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        OutlinedTextField(
-                            value = selectedCategory?.name ?: "",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Category") },
-                            leadingIcon = {
-                                selectedCategory?.let {
-                                    Icon(imageVector = iconForEmoji(it.emoji), contentDescription = null)
-                                }
-                            },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded)
-                            },
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = dropdownExpanded,
-                            onDismissRequest = { dropdownExpanded = false }
-                        ) {
-                            categories.forEach { category ->
-                                DropdownMenuItem(
-                                    text = { Text(category.name) },
-                                    leadingIcon = {
-                                        Icon(imageVector = iconForEmoji(category.emoji), contentDescription = null)
-                                    },
-                                    trailingIcon = {
-                                        IconButton(
-                                            onClick = {
-                                                if (selectedCategory?.id == category.id) {
-                                                    selectedCategory = null
-                                                }
-                                                onDeleteCategory(category)
-                                            }
-                                        ) {
-                                            Icon(imageVector = Icons.Filled.Delete, contentDescription = "Delete category")
-                                        }
-                                    },
-                                    onClick = {
-                                        selectedCategory = category
-                                        dropdownExpanded = false
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("+ New category") },
-                                onClick = {
-                                    dropdownExpanded = false
-                                    addingCategory = true
-                                }
-                            )
-                        }
+                        selectedTags.forEach { tag -> TagChip(tag) }
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { selectedCategory?.let { onCreate(title, it.emoji) } },
-                enabled = title.isNotBlank() && selectedCategory != null && !addingCategory
+                onClick = { selectedEmoji?.let { onCreate(title, it, selectedTagIds.toList()) } },
+                enabled = title.isNotBlank() && selectedEmoji != null
             ) { Text("Create") }
         },
         dismissButton = {
@@ -194,17 +111,74 @@ fun NewChatDialog(
 }
 
 @Composable
-private fun EmojiOption(option: ChatIconOption, selected: Boolean, onClick: () -> Unit) {
-    Column(
+private fun IconPickerDropdown(selectedEmoji: String?, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { expanded = true }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (selectedEmoji == null) {
+                Text(text = "Icon", color = MaterialTheme.chatColors.secondaryText)
+            } else {
+                Icon(
+                    imageVector = iconForEmoji(selectedEmoji),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = "Choose icon",
+                tint = if (selectedEmoji == null) MaterialTheme.chatColors.secondaryText else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                CHAT_ICON_OPTIONS.chunked(4).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        row.forEach { option ->
+                            IconGridOption(
+                                option = option,
+                                selected = option.emoji == selectedEmoji,
+                                onClick = {
+                                    onSelect(option.emoji)
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconGridOption(option: ChatIconOption, selected: Boolean, onClick: () -> Unit) {
+    val background = if (selected) MaterialTheme.chatColors.bubbleOutgoing else MaterialTheme.chatColors.iconBackground
+    Box(
         modifier = Modifier
+            .size(48.dp)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .background(background)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = option.icon,
             contentDescription = null,
-            modifier = Modifier.padding(4.dp)
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        RadioButton(selected = selected, onClick = onClick)
     }
 }

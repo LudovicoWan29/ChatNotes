@@ -6,15 +6,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [Chat::class, Message::class, Category::class],
-    version = 3,
+    entities = [Chat::class, Message::class, Tag::class, ChatTagCrossRef::class],
+    version = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun chatDao(): ChatDao
     abstract fun messageDao(): MessageDao
-    abstract fun categoryDao(): CategoryDao
+    abstract fun tagDao(): TagDao
 
     companion object {
         @Volatile

@@ -10,20 +10,26 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MessageDao {
 
-    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
+    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY sortOrder ASC, id ASC")
     fun observeMessages(chatId: Long): Flow<List<Message>>
 
-    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
+    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY sortOrder ASC, id ASC")
     suspend fun getMessages(chatId: Long): List<Message>
 
     @Query("SELECT * FROM messages WHERE id = :messageId")
     suspend fun getMessage(messageId: Long): Message?
+
+    @Query("SELECT COALESCE(MAX(sortOrder), 0) FROM messages WHERE chatId = :chatId")
+    suspend fun getMaxSortOrder(chatId: Long): Long
 
     @Insert
     suspend fun insert(message: Message): Long
 
     @Update
     suspend fun update(message: Message)
+
+    @Update
+    suspend fun updateAll(messages: List<Message>)
 
     @Delete
     suspend fun delete(message: Message)

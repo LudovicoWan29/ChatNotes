@@ -1,5 +1,6 @@
 package com.chatnotes.app.ui.chat
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,7 +19,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,40 +55,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.TextSnippet
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import sh.calvin.reorderable.ReorderableItem
+
+import com.chatnotes.app.export.ExportFormat
 import com.chatnotes.app.data.Message
 import com.chatnotes.app.ui.components.ChatAvatar
-import com.chatnotes.app.ui.components.DateSeparator
+import com.chatnotes.app.ui.components.ExportAction
+import com.chatnotes.app.ui.components.ExportBottomSheet
 import com.chatnotes.app.ui.components.MessageBubble
 import com.chatnotes.app.ui.components.TextInputDialog
-import com.chatnotes.app.ui.rememberMarkdownExportLauncher
+import com.chatnotes.app.ui.rememberFileExportLauncher
+import com.chatnotes.app.ui.rememberShareTextLauncher
 import com.chatnotes.app.ui.theme.chatColors
-import com.chatnotes.app.util.DateTimeUtils
-import com.chatnotes.app.ui.components.ThreadContextBanner
-
-private sealed class ChatRowItem {
-    data class DateHeader(val label: String) : ChatRowItem()
-    data class MessageItem(val message: Message) : ChatRowItem()
-}
-
-private fun buildRows(messages: List<Message>): List<ChatRowItem> {
-    val rows = mutableListOf<ChatRowItem>()
-    var lastDayKey: Long? = null
-    for (message in messages) {
-        val dayKey = DateTimeUtils.formatDayKey(message.createdAt)
-        if (dayKey != lastDayKey) {
-            lastDayKey = dayKey
-            rows.add(ChatRowItem.DateHeader(DateTimeUtils.formatDateLabel(message.createdAt)))
-        }
-        rows.add(ChatRowItem.MessageItem(message))
-    }
-    return rows
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +91,6 @@ fun ChatScreen(
     val messages by viewModel.messages.collectAsState()
     val clipboardManager = LocalClipboardManager.current
     val threadReplyCounts by viewModel.threadReplyCounts.collectAsState()
-    val parentMessage by viewModel.parentMessage.collectAsState()
     val originChatTitle by viewModel.originChatTitle.collectAsState()
 
     var inputText by remember { mutableStateOf("") }
@@ -108,20 +99,31 @@ fun ChatScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Message?>(null) }
+    var showExportSheet by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
-    val rows = remember(messages) { buildRows(messages) }
     val inputFocusRequester = remember { FocusRequester() }
+    var isMoveMode by remember { mutableStateOf(false) }
+    var workingMessages by remember { mutableStateOf<List<Message>>(emptyList()) }
 
-    LaunchedEffect(rows.size) {
-        if (rows.isNotEmpty()) listState.animateScrollToItem(rows.lastIndex)
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
-    val exportLauncher = rememberMarkdownExportLauncher()
+    val exportLauncher = rememberFileExportLauncher()
     LaunchedEffect(viewModel) {
         viewModel.exportRequests.collect { request -> exportLauncher(request) }
     }
+    val shareLauncher = rememberShareTextLauncher()
+    LaunchedEffect(viewModel) {
+        viewModel.shareRequests.collect { content -> shareLauncher(content) }
+    }
 
+    val reorderableLazyListState = rememberReorderableLazyListState(listState) { from, to ->
+        workingMessages = workingMessages.toMutableList().apply {
+            add(to.index, removeAt(from.index))
+        }
+    }
     val currentChat = chat ?: return
     val displayTitle = if (currentChat.parentChatId != null) originChatTitle else currentChat.title
 
@@ -166,8 +168,13 @@ fun ChatScreen(
                     }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                         DropdownMenuItem(
-                            text = { Text("Export as Markdown", color = MaterialTheme.chatColors.primaryText) },
-                            onClick = { menuExpanded = false; viewModel.exportChat() }
+                            text = { Text("Export", color = MaterialTheme.chatColors.primaryText) },
+                            onClick = { menuExpanded = false; showExportSheet = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Reorder", color = MaterialTheme.chatColors.primaryText) },
+                            enabled = messages.size >= 2,
+                            onClick = { menuExpanded = false; workingMessages = messages; isMoveMode = true }
                         )
                         DropdownMenuItem(text = { Text("Clear messages", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showClearConfirm = true })
                         DropdownMenuItem(text = { Text("Delete chat", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showDeleteConfirm = true })
@@ -176,53 +183,69 @@ fun ChatScreen(
             )
         },
         bottomBar = {
-            TextField(
-                value = inputText,
-                onValueChange = { inputText = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 8.dp, vertical = 8.dp)
-                    .heightIn(max = 140.dp)
-                    .focusRequester(inputFocusRequester)
-                    .onGloballyPositioned {
-                        if (messages.isEmpty()) {
-                            inputFocusRequester.requestFocus()
+            if (isMoveMode) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    TextButton(onClick = { isMoveMode = false }) { Text("Cancel") }
+                    TextButton(onClick = {
+                        viewModel.reorderMessages(workingMessages)
+                        isMoveMode = false
+                    }) { Text("Done") }
+                }
+            } else {
+                TextField(
+                    value = inputText,
+                    onValueChange = { inputText = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                        .heightIn(max = 140.dp)
+                        .focusRequester(inputFocusRequester)
+                        .onGloballyPositioned {
+                            if (messages.isEmpty()) {
+                                inputFocusRequester.requestFocus()
+                            }
+                        },
+                    placeholder = { Text("Write a note…") },
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                        focusedTextColor = MaterialTheme.chatColors.primaryText,
+                        unfocusedTextColor = MaterialTheme.chatColors.primaryText,
+                        focusedPlaceholderColor = MaterialTheme.chatColors.placeholder,
+                        unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
+                    ),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = {
+                                if (inputText.isNotBlank()) {
+                                    viewModel.sendMessage(inputText)
+                                    inputText = ""
+                                }
+                            }
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Send,
+                                contentDescription = "Send",
+                                tint = MaterialTheme.chatColors.bubbleOutgoing
+                            )
                         }
                     },
-                placeholder = { Text("Write a note…") },
-                shape = RoundedCornerShape(28.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    disabledContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    focusedTextColor = MaterialTheme.chatColors.primaryText,
-                    unfocusedTextColor = MaterialTheme.chatColors.primaryText,
-                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurface,
-                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface
-                ),
-                trailingIcon = {
-                    IconButton(
-                        onClick = {
-                            if (inputText.isNotBlank()) {
-                                viewModel.sendMessage(inputText)
-                                inputText = ""
-                            }
-                        }
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send",
-                            tint = MaterialTheme.chatColors.bubbleOutgoing
-                        )
-                    }
-                },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-            )
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                )
+            }
         }
     ) { padding ->
         Column(
@@ -230,10 +253,8 @@ fun ChatScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-//            parentMessage?.let { ThreadContextBanner(parentMessageText = it.text) }
-
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (rows.isEmpty()) {
+                if (messages.isEmpty()) {
                     Text(
                         text = "No notes yet. Write your first message below.",
                         modifier = Modifier
@@ -242,23 +263,45 @@ fun ChatScreen(
                         color = MaterialTheme.chatColors.secondaryText
                     )
                 } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                    ) {
-                        items(rows) { row ->
-                            when (row) {
-                                is ChatRowItem.DateHeader -> DateSeparator(label = row.label)
-                                is ChatRowItem.MessageItem -> MessageBubble(
-                                    message = row.message,
+                    if (isMoveMode) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            items(workingMessages, key = { it.id }) { message ->
+                                ReorderableItem(reorderableLazyListState, key = message.id) { _ ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(modifier = Modifier.draggableHandle(), onClick = {}) {
+                                            Icon(Icons.Filled.DragIndicator, contentDescription = "Drag to reorder")
+                                        }
+                                        MessageBubble(
+                                            message = message,
+                                            modifier = Modifier.padding(vertical = 2.dp),
+                                            hasThread = threadReplyCounts.containsKey(message.id),
+                                            onEdit = {}, onDelete = {}, onCopy = {}, onOpenThread = {}
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            val displayMessages = if (isMoveMode) workingMessages else messages
+                            items(displayMessages, key = { it.id }) { message ->
+                                MessageBubble(
+                                    message = message,
                                     modifier = Modifier.padding(vertical = 2.dp),
-                                    hasThread = threadReplyCounts.containsKey(row.message.id),
-                                    onEdit = { editTarget = row.message },
-                                    onDelete = { viewModel.deleteMessage(row.message) },
-                                    onCopy = { clipboardManager.setText(AnnotatedString(row.message.text)) },
+                                    hasThread = threadReplyCounts.containsKey(message.id),
+                                    onEdit = { editTarget = message },
+                                    onDelete = { viewModel.deleteMessage(message) },
+                                    onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
                                     onOpenThread = {
-                                        viewModel.openThread(row.message) { threadId ->
+                                        viewModel.openThread(message) { threadId ->
                                             onOpenThread(
                                                 threadId
                                             )
@@ -271,6 +314,33 @@ fun ChatScreen(
                 }
             } // Box
         } // Column
+    }
+
+    if (showExportSheet) {
+        ExportBottomSheet(
+            subtitle = currentChat.title,
+            actions = listOf(
+                ExportAction(
+                    icon = Icons.Filled.Description,
+                    title = "Export as MD",
+                    subtitle = "Markdown document",
+                    onClick = { viewModel.exportChat(ExportFormat.MARKDOWN) }
+                ),
+                ExportAction(
+                    icon = Icons.AutoMirrored.Filled.TextSnippet,
+                    title = "Export as TXT",
+                    subtitle = "Plain text file",
+                    onClick = { viewModel.exportChat(ExportFormat.PLAIN_TEXT) }
+                ),
+                ExportAction(
+                    icon = Icons.Filled.Share,
+                    title = "Share raw text",
+                    subtitle = "Send the markdown source",
+                    onClick = { viewModel.shareChatAsText() }
+                )
+            ),
+            onDismiss = { showExportSheet = false }
+        )
     }
 
     if (showRenameDialog) {

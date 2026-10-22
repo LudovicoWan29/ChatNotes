@@ -1,0 +1,40 @@
+package com.chatnotes.app.backup
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * Backup/restore payload. Deliberately mirrors the chat->messages->(optional
+ * nested thread-chat) tree shape used for Markdown/Text export, rather than
+ * flat tables with raw database IDs: restoring a tree top-down means a
+ * chat/message's freshly-assigned ID is always already known before it's
+ * needed by its children, so no ID-remapping pass is required. No `id`
+ * fields anywhere here - those are a Room implementation detail, not data.
+ */
+@Serializable
+data class BackupPayload(
+    val version: Int = 1,
+    val exportedAt: Long,
+    val chats: List<BackupChat>
+)
+
+@Serializable
+data class BackupChat(
+    val title: String,
+    val emoji: String,
+    val colorSeed: Int,
+    val createdAt: Long,
+    val pinned: Boolean,
+    val messages: List<BackupMessage>
+)
+
+@Serializable
+data class BackupMessage(
+    val text: String,
+    val createdAt: Long,
+    val editedAt: Long?,
+    val thread: BackupChat?
+)
+
+/** ignoreUnknownKeys so a backup taken by a newer/older app version doesn't crash on restore. */
+val BackupJson = Json { ignoreUnknownKeys = true }

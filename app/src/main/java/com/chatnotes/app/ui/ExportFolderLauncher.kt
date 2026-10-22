@@ -43,7 +43,7 @@ private fun writeFilesIntoTree(context: Context, treeUri: Uri, files: List<Expor
         val fileUri = DocumentsContract.createDocument(
             context.contentResolver,
             parentDocumentUri,
-            "text/markdown",
+            request.mimeType,
             request.fileName
         )
         fileUri?.let { uri ->

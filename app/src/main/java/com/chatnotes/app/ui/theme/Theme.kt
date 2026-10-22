@@ -15,7 +15,9 @@ data class ChatNotesColors(
     val bubbleIncoming: Color,
     val chatBackground: Color,
     val secondaryText: Color,
-    val primaryText: Color
+    val primaryText: Color,
+    val placeholder: Color,
+    val iconBackground: Color
 )
 
 private val LocalChatNotesColors = staticCompositionLocalOf {
@@ -25,7 +27,9 @@ private val LocalChatNotesColors = staticCompositionLocalOf {
         bubbleIncoming = LightBubbleIncoming,
         chatBackground = LightBackground,
         secondaryText = LightSecondaryText,
-        primaryText = LightPrimaryText
+        primaryText = LightPrimaryText,
+        placeholder = LightPlaceholder,
+        iconBackground = LightIconBackground
     )
 }
 
@@ -39,7 +43,8 @@ private val LightColors = lightColorScheme(
     primaryContainer = LightPrimaryContainer,
     background = LightBackground,
     surface = LightSurface,
-    onSurface = LightOnSurface
+    onSurface = LightOnSurface,
+    onSurfaceVariant = LightOnSurfaceVariant
 )
 
 private val DarkColors = darkColorScheme(
@@ -48,6 +53,7 @@ private val DarkColors = darkColorScheme(
     primaryContainer = DarkPrimaryContainer,
     background = DarkBackground,
     surface = DarkSurface,
+    onSurfaceVariant = DarkOnSurfaceVariant,
     onSurface = DarkOnSurface
 )
 
@@ -64,7 +70,9 @@ fun ChatNotesTheme(
             bubbleIncoming = DarkBubbleIncoming,
             chatBackground = DarkBackground,
             secondaryText = DarkSecondaryText,
-            primaryText = DarkPrimaryText
+            primaryText = DarkPrimaryText,
+            placeholder = DarkPlaceholder,
+            iconBackground = DarkIconBackground
         )
     } else {
         ChatNotesColors(
@@ -73,7 +81,9 @@ fun ChatNotesTheme(
             bubbleIncoming = LightBubbleIncoming,
             chatBackground = LightBackground,
             secondaryText = LightSecondaryText,
-            primaryText = LightPrimaryText
+            primaryText = LightPrimaryText,
+            placeholder = LightPlaceholder,
+            iconBackground = LightIconBackground
         )
     }
 

@@ -12,6 +12,13 @@ interface ChatDao {
 
     @Query(
         """
+        WITH RECURSIVE descendant_chats(root_id, chat_id) AS (
+            SELECT id, id FROM chats WHERE parentMessageId IS NULL
+            UNION ALL
+            SELECT dc.root_id, c.id
+            FROM chats c
+            JOIN descendant_chats dc ON c.parentChatId = dc.chat_id
+        )
         SELECT
             c.id AS id,
             c.title AS title,
@@ -19,18 +26,26 @@ interface ChatDao {
             c.colorSeed AS colorSeed,
             c.pinned AS pinned,
             c.createdAt AS createdAt,
-            lastMsg.text AS lastMessageText,
-            lastMsg.createdAt AS lastMessageAt,
-            (SELECT COUNT(*) FROM messages WHERE chatId = c.id) AS messageCount
+            lastActivity.lastActivityAt AS lastActivityAt
         FROM chats c
-        LEFT JOIN messages lastMsg ON lastMsg.id = (
-            SELECT id FROM messages WHERE chatId = c.id ORDER BY createdAt DESC, id DESC LIMIT 1
-        )
+        LEFT JOIN (
+            SELECT chatId, MAX(COALESCE(editedAt, createdAt)) AS lastActivityAt
+            FROM messages
+            GROUP BY chatId
+        ) lastActivity ON lastActivity.chatId = c.id
         WHERE c.parentMessageId IS NULL
-        ORDER BY c.pinned DESC, COALESCE(lastMsg.createdAt, c.createdAt) DESC
+          AND c.id IN (
+              SELECT DISTINCT dc.root_id
+              FROM descendant_chats dc
+              JOIN chats c2 ON c2.id = dc.chat_id
+              LEFT JOIN messages m ON m.chatId = dc.chat_id
+              WHERE c2.title LIKE '%' || :query || '%'
+                 OR m.text LIKE '%' || :query || '%'
+          )
+        ORDER BY c.pinned DESC, COALESCE(lastActivity.lastActivityAt, c.createdAt) DESC
         """
     )
-    fun observeChatList(): Flow<List<ChatListItem>>
+    fun observeChatList(query: String): Flow<List<ChatListItem>>
 
     @Query("SELECT * FROM chats WHERE parentMessageId = :messageId LIMIT 1")
     suspend fun getThreadForMessage(messageId: Long): Chat?

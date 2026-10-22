@@ -23,5 +23,6 @@ data class Message(
     val chatId: Long,
     val text: String,
     val createdAt: Long,
-    val editedAt: Long? = null
+    val editedAt: Long? = null,
+    val sortOrder: Long = 0
 )

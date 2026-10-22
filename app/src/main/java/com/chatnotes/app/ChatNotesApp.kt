@@ -12,6 +12,6 @@ class ChatNotesApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val db = AppDatabase.getInstance(this)
-        repository = NotesRepository(db.chatDao(), db.messageDao(), db.categoryDao())
+        repository = NotesRepository(db.chatDao(), db.messageDao(), db.tagDao(), db)
     }
 }

@@ -4,8 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chatnotes.app.data.Chat
 import com.chatnotes.app.data.Message
+import com.chatnotes.app.export.ExportFormat
 import com.chatnotes.app.export.ExportRequest
-import com.chatnotes.app.export.MarkdownExporter
+import com.chatnotes.app.export.suggestedFileName
 import com.chatnotes.app.repository.NotesRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -50,6 +51,9 @@ class ChatViewModel(
     private val exportChannel = Channel<ExportRequest>(Channel.BUFFERED)
     val exportRequests: Flow<ExportRequest> = exportChannel.receiveAsFlow()
 
+    private val shareChannel = Channel<String>(Channel.BUFFERED)
+    val shareRequests: Flow<String> = shareChannel.receiveAsFlow()
+
     fun sendMessage(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
@@ -91,15 +95,30 @@ class ChatViewModel(
         }
     }
 
-    fun exportChat() {
+    fun exportChat(format: ExportFormat) {
         viewModelScope.launch {
             val chatExport = repository.buildChatExport(chatId) ?: return@launch
+            val exporter = format.exporter
             exportChannel.send(
                 ExportRequest(
-                    fileName = MarkdownExporter.suggestedFileName(chatExport.chat.title),
-                    content = MarkdownExporter.exportChat(chatExport)
+                    fileName = exporter.suggestedFileName(chatExport.chat.title),
+                    content = exporter.exportChat(chatExport),
+                    mimeType = exporter.mimeType
                 )
             )
+        }
+    }
+
+    fun shareChatAsText() {
+        viewModelScope.launch {
+            val chatExport = repository.buildChatExport(chatId) ?: return@launch
+            shareChannel.send(ExportFormat.MARKDOWN.exporter.exportChat(chatExport))
+        }
+    }
+
+    fun reorderMessages(messages: List<Message>) {
+        viewModelScope.launch {
+            repository.reorderMessages(messages)
         }
     }
 }
