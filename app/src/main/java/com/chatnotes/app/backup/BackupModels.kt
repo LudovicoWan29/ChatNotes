@@ -25,7 +25,11 @@ data class BackupChat(
     val colorSeed: Int,
     val createdAt: Long,
     val pinned: Boolean,
-    val messages: List<BackupMessage>
+    val messages: List<BackupMessage>,
+    val type: String = "NOTE",
+    val archived: Boolean = false,
+    val tags: List<BackupTag> = emptyList(),
+    val tableColumns: List<BackupTableColumn> = emptyList()
 )
 
 @Serializable
@@ -33,7 +37,20 @@ data class BackupMessage(
     val text: String,
     val createdAt: Long,
     val editedAt: Long?,
-    val thread: BackupChat?
+    val thread: BackupChat?,
+    val checked: Boolean = false
+)
+
+@Serializable
+data class BackupTag(
+    val name: String,
+    val color: Int
+)
+
+@Serializable
+data class BackupTableColumn(
+    val name: String,
+    val isDate: Boolean = false
 )
 
 /** ignoreUnknownKeys so a backup taken by a newer/older app version doesn't crash on restore. */

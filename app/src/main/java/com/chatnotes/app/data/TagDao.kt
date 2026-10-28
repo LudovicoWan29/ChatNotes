@@ -32,8 +32,20 @@ interface TagDao {
     @Query("SELECT tagId FROM chat_tag_cross_ref WHERE chatId = :chatId")
     suspend fun getTagIdsForChat(chatId: Long): List<Long>
 
+    @Query(
+        """
+        SELECT t.* FROM tags t
+        JOIN chat_tag_cross_ref ctr ON ctr.tagId = t.id
+        WHERE ctr.chatId = :chatId
+        """
+    )
+    suspend fun getTagsForChat(chatId: Long): List<Tag>
+
     @Query("DELETE FROM chat_tag_cross_ref WHERE chatId = :chatId")
     suspend fun clearTagsForChat(chatId: Long)
+
+    @Query("DELETE FROM chat_tag_cross_ref")
+    suspend fun clearAllCrossRefs()
 
     @Insert
     suspend fun insertCrossRefs(crossRefs: List<ChatTagCrossRef>)

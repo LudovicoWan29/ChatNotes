@@ -42,10 +42,15 @@ interface ChatDao {
               WHERE c2.title LIKE '%' || :query || '%'
                  OR m.text LIKE '%' || :query || '%'
           )
+          AND c.archived = :archived
+          AND (:type IS NULL OR c.type = :type)
         ORDER BY c.pinned DESC, COALESCE(lastActivity.lastActivityAt, c.createdAt) DESC
         """
     )
-    fun observeChatList(query: String): Flow<List<ChatListItem>>
+    fun observeChatList(query: String, archived: Boolean = false, type: String? = null): Flow<List<ChatListItem>>
+
+    @Query("SELECT COUNT(*) FROM chats WHERE archived = 1 AND parentMessageId IS NULL AND (:type IS NULL OR type = :type)")
+    fun observeArchivedCount(type: String? = null): Flow<Int>
 
     @Query("SELECT * FROM chats WHERE parentMessageId = :messageId LIMIT 1")
     suspend fun getThreadForMessage(messageId: Long): Chat?
@@ -87,4 +92,13 @@ interface ChatDao {
 
     @Query("UPDATE chats SET pinned = :pinned WHERE id = :chatId")
     suspend fun setPinned(chatId: Long, pinned: Boolean)
+
+    @Query("UPDATE chats SET draftText = :draft WHERE id = :chatId")
+    suspend fun updateDraft(chatId: Long, draft: String)
+
+    @Query("UPDATE chats SET archived = :archived WHERE id = :chatId")
+    suspend fun setArchived(chatId: Long, archived: Boolean)
+
+    @Query("DELETE FROM chats")
+    suspend fun deleteAllChats()
 }

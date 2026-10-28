@@ -51,11 +51,16 @@ fun rememberFileExportLauncher(): (ExportRequest) -> Unit {
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> writeContent(uri) }
 
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri -> writeContent(uri) }
+
     return { request ->
         pendingContent = request.content
         val launcher = when (request.mimeType) {
             "text/markdown" -> markdownLauncher
             "application/json" -> jsonLauncher
+            "text/csv" -> csvLauncher
             else -> plainTextLauncher
         }
         launcher.launch(request.fileName)

@@ -55,4 +55,15 @@ object DateTimeUtils {
 
     fun formatFullTimestamp(millis: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
+
+    /** Plain, sortable, locale-independent date used for table date cells and CSV export. */
+    fun formatSimpleDate(millis: Long): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(millis))
+
+    fun parseSimpleDateOrNull(value: String): Long? =
+        try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(value)?.time
+        } catch (e: Exception) {
+            null
+        }
 }

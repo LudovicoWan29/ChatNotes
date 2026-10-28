@@ -36,4 +36,7 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE chatId = :chatId")
     suspend fun deleteAllForChat(chatId: Long)
+
+    @Query("UPDATE messages SET checked = :checked WHERE id = :messageId")
+    suspend fun setChecked(messageId: Long, checked: Boolean)
 }

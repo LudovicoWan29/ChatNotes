@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
@@ -46,6 +49,8 @@ fun MessageBubble(
     message: Message,
     bubbleColor: Color = MaterialTheme.chatColors.bubbleOutgoing,
     hasThread: Boolean = false,
+    checklist: Boolean = false,
+    onToggleChecked: () -> Unit = {},
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onCopy: () -> Unit,
@@ -71,37 +76,50 @@ fun MessageBubble(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = maxBubbleWidth)
-                        .background(bubbleColor, RoundedCornerShape(12.dp, 2.dp, 12.dp, 12.dp))
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = { menuExpanded = true }
+            Box(modifier = if (checklist) Modifier.weight(1f) else Modifier) {
+                if (checklist) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = onToggleChecked,
+                                onLongClick = { menuExpanded = true }
+                            )
+                            .padding(horizontal = 4.dp, vertical = 0.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
+                            Checkbox(checked = message.checked, onCheckedChange = { onToggleChecked() })
+                        }
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (message.checked) {
+                                MaterialTheme.chatColors.secondaryText
+                            } else {
+                                MaterialTheme.chatColors.primaryText
+                            },
+                            textDecoration = if (message.checked) TextDecoration.LineThrough else TextDecoration.None,
+                            modifier = Modifier.weight(1f)
                         )
-                        .padding(horizontal = 10.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.chatColors.primaryText
-                    )
-//                    Row(verticalAlignment = Alignment.CenterVertically) {
-//                        if (message.editedAt != null) {
-//                            Text(
-//                                text = "edited ",
-//                                style = MaterialTheme.typography.labelSmall,
-//                                color = MaterialTheme.chatColors.secondaryText
-//                            )
-//                        }
-//                        Text(
-//                            text = DateTimeUtils.formatTime(message.createdAt),
-//                            style = MaterialTheme.typography.labelSmall,
-//                            color = MaterialTheme.chatColors.secondaryText,
-//                            textAlign = TextAlign.End
-//                        )
-//                    }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = maxBubbleWidth)
+                            .background(bubbleColor, RoundedCornerShape(12.dp, 2.dp, 12.dp, 12.dp))
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = { menuExpanded = true }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = message.text,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.chatColors.primaryText
+                        )
+                    }
                 }
 
                 AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {

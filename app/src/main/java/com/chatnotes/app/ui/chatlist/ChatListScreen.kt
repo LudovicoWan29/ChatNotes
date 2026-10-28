@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,16 +21,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material.icons.filled.WbSunny
@@ -42,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -63,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chatnotes.app.data.ChatListItem
+import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.MAX_TAGS_PER_CHAT
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.export.ExportFormat
@@ -88,9 +98,14 @@ fun ChatListScreen(
     onOpenChat: (Long) -> Unit,
     onOpenAbout: () -> Unit,
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    archived: Boolean = false,
+    onBack: () -> Unit = {},
+    onOpenArchived: (String?) -> Unit = {}
 ) {
     val chatList by viewModel.chatList.collectAsState()
+    val archivedCount by viewModel.archivedCount.collectAsState()
+    val selectedTypeFilter by viewModel.selectedTypeFilter.collectAsState()
     val tags by viewModel.tags.collectAsState()
     val chatTags by viewModel.chatTags.collectAsState()
     var showNewChatDialog by remember { mutableStateOf(false) }
@@ -100,9 +115,13 @@ fun ChatListScreen(
     var exportTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var showBackupSheet by remember { mutableStateOf(false) }
     var tagPickerTarget by remember { mutableStateOf<ChatListItem?>(null) }
+    var deleteTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var searchText by remember { mutableStateOf("") }
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
+    var newChatMenuExpanded by remember { mutableStateOf(false) }
+    var pendingNewChatType by remember { mutableStateOf(ChatType.NOTE) }
     val context = LocalContext.current
+    val isHome = !archived
 
     LaunchedEffect(Unit) {
         viewModel.setSearchQuery("")
@@ -120,12 +139,15 @@ fun ChatListScreen(
     LaunchedEffect(viewModel) {
         viewModel.shareRequests.collect { content -> shareLauncher(content) }
     }
-    val restoreLauncher = rememberBackupRestoreLauncher { json ->
-        viewModel.restoreBackup(json) { success, chatsImported ->
-            val message = if (success) {
-                "Imported $chatsImported chat${if (chatsImported == 1) "" else "s"}"
-            } else {
-                "Couldn't read that backup file"
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    val restoreLauncher = rememberBackupRestoreLauncher { json -> pendingRestoreJson = json }
+
+    fun runRestore(json: String, wipeExisting: Boolean) {
+        viewModel.restoreBackup(json, wipeExisting) { success, imported, skipped ->
+            val message = when {
+                !success -> "Couldn't read that backup file"
+                skipped > 0 -> "Imported $imported chat${if (imported == 1) "" else "s"}, skipped $skipped duplicate${if (skipped == 1) "" else "s"}"
+                else -> "Imported $imported chat${if (imported == 1) "" else "s"}"
             }
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
@@ -134,46 +156,173 @@ fun ChatListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Chat Notes", fontWeight = FontWeight.Medium) },
+                title = {
+                    Text(
+                        text = when {
+                            !archived -> "Chat Notes"
+                            selectedTypeFilter == ChatType.NOTE -> "Archived Notes"
+                            selectedTypeFilter == ChatType.CHECKLIST -> "Archived Checklists"
+                            selectedTypeFilter == ChatType.TABLE -> "Archived Tables"
+                            else -> "Archived"
+                        },
+                        fontWeight = FontWeight.Medium
+                    )
+                },
+                navigationIcon = {
+                    if (!isHome) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.chatColors.topBar,
                     titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
                     actionIconContentColor = Color.White
                 ),
                 actions = {
-                    IconButton(onClick = onToggleTheme) {
-                        Icon(
-                            imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.WbSunny,
-                            contentDescription = if (isDarkTheme) "Switch to light theme" else "Switch to dark theme"
-                        )
-                    }
-                    IconButton(onClick = { topMenuExpanded = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "More options")
-                    }
-                    AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Export all chats", color = MaterialTheme.chatColors.primaryText) },
-                            onClick = { topMenuExpanded = false; showExportAllSheet = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Backup", color = MaterialTheme.chatColors.primaryText) },
-                            onClick = { topMenuExpanded = false; showBackupSheet = true }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("About", color = MaterialTheme.chatColors.primaryText) },
-                            onClick = { topMenuExpanded = false; onOpenAbout() }
-                        )
+                    if (isHome) {
+                        IconButton(onClick = onToggleTheme) {
+                            Icon(
+                                imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.WbSunny,
+                                contentDescription = if (isDarkTheme) "Switch to light theme" else "Switch to dark theme"
+                            )
+                        }
+                        IconButton(onClick = { topMenuExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                        }
+                        AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Export all chats", color = MaterialTheme.chatColors.primaryText) },
+                                onClick = { topMenuExpanded = false; showExportAllSheet = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Backup", color = MaterialTheme.chatColors.primaryText) },
+                                onClick = { topMenuExpanded = false; showBackupSheet = true }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("About", color = MaterialTheme.chatColors.primaryText) },
+                                onClick = { topMenuExpanded = false; onOpenAbout() }
+                            )
+                        }
                     }
                 }
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showNewChatDialog = true },
-                containerColor = MaterialTheme.chatColors.primary,
-                contentColor = Color.White
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "New chat")
+            if (!archived) {
+                Box {
+                    FloatingActionButton(
+                        onClick = { newChatMenuExpanded = true },
+                        containerColor = MaterialTheme.chatColors.primary,
+                        contentColor = Color.White
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "New chat")
+                    }
+                    AppDropdownMenu(expanded = newChatMenuExpanded, onDismissRequest = { newChatMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Note", color = MaterialTheme.chatColors.primaryText) },
+                            leadingIcon = { Icon(Icons.Filled.Notes, contentDescription = null) },
+                            onClick = {
+                                newChatMenuExpanded = false
+                                pendingNewChatType = ChatType.NOTE
+                                showNewChatDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Checklist", color = MaterialTheme.chatColors.primaryText) },
+                            leadingIcon = { Icon(Icons.Filled.CheckBox, contentDescription = null) },
+                            onClick = {
+                                newChatMenuExpanded = false
+                                pendingNewChatType = ChatType.CHECKLIST
+                                showNewChatDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Table", color = MaterialTheme.chatColors.primaryText) },
+                            leadingIcon = { Icon(Icons.Filled.TableChart, contentDescription = null) },
+                            onClick = {
+                                newChatMenuExpanded = false
+                                pendingNewChatType = ChatType.TABLE
+                                showNewChatDialog = true
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            if (isHome) {
+                Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
+                                viewModel.setTypeFilter(
+                                    if (selectedTypeFilter == ChatType.NOTE) null else ChatType.NOTE
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = "Notes",
+                                tint = if (selectedTypeFilter == ChatType.NOTE) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.chatColors.primary
+                                }
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                viewModel.setTypeFilter(
+                                    if (selectedTypeFilter == ChatType.CHECKLIST) null else ChatType.CHECKLIST
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckBox,
+                                contentDescription = "Checklists",
+                                tint = if (selectedTypeFilter == ChatType.CHECKLIST) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.chatColors.primary
+                                }
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                viewModel.setTypeFilter(
+                                    if (selectedTypeFilter == ChatType.TABLE) null else ChatType.TABLE
+                                )
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TableChart,
+                                contentDescription = "Tables",
+                                tint = if (selectedTypeFilter == ChatType.TABLE) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.chatColors.primary
+                                }
+                            )
+                        }
+                        IconButton(onClick = {}) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
         }
     ) { padding ->
@@ -229,31 +378,45 @@ fun ChatListScreen(
                 )
             }
 
-            if (chatList.isEmpty()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (searchText.isBlank()) {
-                            "No chats yet.\nTap + to start writing notes to yourself."
-                        } else {
-                            "No chats match \"$searchText\"."
-                        },
-                        color = MaterialTheme.chatColors.secondaryText
-                    )
-                }
-            } else {
-                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (chatList.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillParentMaxWidth().padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = when {
+                                    searchText.isNotBlank() -> "No chats match \"$searchText\"."
+                                    archived -> "No archived chats."
+                                    selectedTypeFilter == ChatType.NOTE -> "No notes yet."
+                                    selectedTypeFilter == ChatType.CHECKLIST -> "No checklists yet."
+                                    selectedTypeFilter == ChatType.TABLE -> "No tables yet."
+                                    else -> "No chats yet.\nTap + to start writing notes to yourself."
+                                },
+                                color = MaterialTheme.chatColors.secondaryText
+                            )
+                        }
+                    }
+                } else {
                     items(chatList, key = { it.id }) { item ->
                         ChatRow(
                             item = item,
                             tags = chatTags[item.id] ?: emptyList(),
+                            archived = archived,
                             onClick = { onOpenChat(item.id) },
                             onTogglePin = { viewModel.togglePinned(item) },
                             onRename = { renameTarget = item },
                             onExport = { exportTarget = item },
                             onManageTags = { tagPickerTarget = item },
-                            onDelete = { viewModel.deleteChat(item) }
+                            onToggleArchive = { viewModel.setArchived(item, !archived) },
+                            onDelete = { deleteTarget = item }
                         )
                     }
+                }
+
+                if (isHome && archivedCount > 0) {
+                    item { ArchivedRow(onClick = { onOpenArchived(selectedTypeFilter) }) }
                 }
             }
         }
@@ -331,13 +494,43 @@ fun ChatListScreen(
         )
     }
 
+    pendingRestoreJson?.let { json ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            title = { Text("Restore backup", color = MaterialTheme.chatColors.primaryText) },
+            text = {
+                Text(
+                    "Wipe your current notes and replace them with the backup, " +
+                        "or merge it in and skip any chat that already exists with the same name and type?",
+                    color = MaterialTheme.chatColors.primaryText
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runRestore(json, wipeExisting = false)
+                    pendingRestoreJson = null
+                }) { Text("Merge") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { pendingRestoreJson = null }) { Text("Cancel") }
+                    TextButton(onClick = {
+                        runRestore(json, wipeExisting = true)
+                        pendingRestoreJson = null
+                    }) { Text("Wipe & replace") }
+                }
+            }
+        )
+    }
+
     if (showNewChatDialog) {
         NewChatDialog(
             tags = tags,
+            type = pendingNewChatType,
             onDismiss = { showNewChatDialog = false },
-            onCreate = { title, emoji, tagIds ->
+            onCreate = { title, emoji, tagIds, columns ->
                 showNewChatDialog = false
-                viewModel.createChat(title, emoji) { chatId ->
+                viewModel.createChat(title, emoji, pendingNewChatType, columns) { chatId ->
                     if (tagIds.isNotEmpty()) viewModel.setChatTags(chatId, tagIds)
                     onOpenChat(chatId)
                 }
@@ -416,6 +609,23 @@ fun ChatListScreen(
             }
         )
     }
+
+    deleteTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete chat?") },
+            text = { Text("\"${item.title}\" and all its notes will be permanently deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteChat(item)
+                    deleteTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -423,11 +633,13 @@ fun ChatListScreen(
 private fun ChatRow(
     item: ChatListItem,
     tags: List<Tag>,
+    archived: Boolean,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
     onManageTags: () -> Unit,
+    onToggleArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -485,7 +697,37 @@ private fun ChatRow(
             DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onRename() })
             DropdownMenuItem(text = { Text("Tags", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onManageTags() })
             DropdownMenuItem(text = { Text("Export", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onExport() })
+            DropdownMenuItem(
+                text = { Text(if (archived) "Unarchive" else "Archive", color = MaterialTheme.chatColors.primaryText) },
+                onClick = { menuExpanded = false; onToggleArchive() }
+            )
             DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onDelete() })
         }
+    }
+}
+
+@Composable
+private fun ArchivedRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Filled.Archive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = "Archived",
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.chatColors.primaryText
+        )
     }
 }

@@ -24,5 +24,6 @@ data class Message(
     val text: String,
     val createdAt: Long,
     val editedAt: Long? = null,
-    val sortOrder: Long = 0
+    val sortOrder: Long = 0,
+    val checked: Boolean = false
 )

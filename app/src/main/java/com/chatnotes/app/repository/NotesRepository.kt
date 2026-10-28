@@ -4,17 +4,25 @@ import androidx.room.withTransaction
 import com.chatnotes.app.backup.BackupChat
 import com.chatnotes.app.backup.BackupMessage
 import com.chatnotes.app.backup.BackupPayload
+import com.chatnotes.app.backup.BackupTableColumn
+import com.chatnotes.app.backup.BackupTag
 import com.chatnotes.app.data.AppDatabase
 import com.chatnotes.app.data.Chat
 import com.chatnotes.app.data.ChatDao
 import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.data.ChatTagCrossRef
+import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.DEFAULT_TAGS
 import com.chatnotes.app.data.Message
 import com.chatnotes.app.data.MessageDao
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.data.TagDao
+import com.chatnotes.app.data.TableColumn
+import com.chatnotes.app.data.TableColumnDao
+import com.chatnotes.app.data.TableColumnSpec
 import com.chatnotes.app.data.ThreadSummary
+import com.chatnotes.app.data.decodeTableRow
+import com.chatnotes.app.data.tableRowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -25,9 +33,14 @@ class NotesRepository(
     private val chatDao: ChatDao,
     private val messageDao: MessageDao,
     private val tagDao: TagDao,
+    private val tableColumnDao: TableColumnDao,
     private val appDatabase: AppDatabase
 ) {
-    fun observeChatList(query: String): Flow<List<ChatListItem>> = chatDao.observeChatList(query)
+    fun observeTableColumns(chatId: Long): Flow<List<TableColumn>> = tableColumnDao.observeColumnsForChat(chatId)
+
+    suspend fun getTableColumns(chatId: Long): List<TableColumn> = tableColumnDao.getColumnsForChat(chatId)
+    fun observeChatList(query: String, archived: Boolean = false, type: String? = null): Flow<List<ChatListItem>> =
+        chatDao.observeChatList(query, archived, type)
 
     fun observeTags(): Flow<List<Tag>> = tagDao.observeTags()
 
@@ -74,7 +87,8 @@ class NotesRepository(
             val threadChat = chatDao.getThreadForMessage(message.id)
             MessageExport(message, threadChat?.let { buildChatExportTree(it) })
         }
-        return ChatExport(chat, messageExports)
+        val tableColumns = if (chat.type == ChatType.TABLE) tableColumnDao.getColumnsForChat(chat.id) else emptyList()
+        return ChatExport(chat, messageExports, tableColumns)
     }
 
     suspend fun buildBackup(): BackupPayload {
@@ -89,29 +103,75 @@ class NotesRepository(
                 text = message.text,
                 createdAt = message.createdAt,
                 editedAt = message.editedAt,
-                thread = threadChat?.let { buildBackupChatTree(it) }
+                thread = threadChat?.let { buildBackupChatTree(it) },
+                checked = message.checked
             )
         }
+        val tags = tagDao.getTagsForChat(chat.id).map { BackupTag(name = it.name, color = it.color) }
+        val tableColumns = tableColumnDao.getColumnsForChat(chat.id)
+            .map { BackupTableColumn(name = it.name, isDate = it.isDate) }
         return BackupChat(
             title = chat.title,
             emoji = chat.emoji,
             colorSeed = chat.colorSeed,
             createdAt = chat.createdAt,
             pinned = chat.pinned,
-            messages = messages
+            messages = messages,
+            type = chat.type,
+            archived = chat.archived,
+            tags = tags,
+            tableColumns = tableColumns
         )
     }
 
-    /** Merge-only restore: everything in the payload is added as new, nothing existing is touched or removed. */
-    suspend fun restoreBackup(payload: BackupPayload) {
-        appDatabase.withTransaction {
-            payload.chats.forEach { backupChat ->
-                insertBackupChatTree(backupChat, parentChatId = null, parentMessageId = null)
+    /**
+     * Restores a backup. If [wipeExisting] is true, all current chats are deleted first and the
+     * backup is restored in full. Otherwise, it's a merge: top-level chats from the backup are
+     * skipped when a chat with the same title and type already exists, to avoid duplicates.
+     */
+    suspend fun restoreBackup(payload: BackupPayload, wipeExisting: Boolean): RestoreResult {
+        return appDatabase.withTransaction {
+            if (wipeExisting) {
+                tagDao.clearAllCrossRefs()
+                chatDao.deleteAllChats()
             }
+            val tagIdByName = tagDao.getAllTags().associateTo(mutableMapOf()) { it.name to it.id }
+            val existingKeys = if (wipeExisting) {
+                mutableSetOf()
+            } else {
+                chatDao.getTopLevelChats().mapTo(mutableSetOf()) { duplicateKey(it.title, it.type) }
+            }
+            var imported = 0
+            var skipped = 0
+            payload.chats.forEach { backupChat ->
+                val key = duplicateKey(backupChat.title, backupChat.type)
+                if (key in existingKeys) {
+                    skipped++
+                } else {
+                    insertBackupChatTree(backupChat, parentChatId = null, parentMessageId = null, tagIdByName)
+                    existingKeys += key
+                    imported++
+                }
+            }
+            RestoreResult(imported, skipped)
         }
     }
 
-    private suspend fun insertBackupChatTree(backupChat: BackupChat, parentChatId: Long?, parentMessageId: Long?) {
+    private fun duplicateKey(title: String, type: String): String = "$type::${title.trim().lowercase()}"
+
+    private suspend fun resolveTagId(backupTag: BackupTag, tagIdByName: MutableMap<String, Long>): Long {
+        tagIdByName[backupTag.name]?.let { return it }
+        val id = tagDao.insert(Tag(name = backupTag.name, color = backupTag.color))
+        tagIdByName[backupTag.name] = id
+        return id
+    }
+
+    private suspend fun insertBackupChatTree(
+        backupChat: BackupChat,
+        parentChatId: Long?,
+        parentMessageId: Long?,
+        tagIdByName: MutableMap<String, Long>
+    ) {
         val chatId = chatDao.insert(
             Chat(
                 title = backupChat.title,
@@ -120,20 +180,34 @@ class NotesRepository(
                 createdAt = backupChat.createdAt,
                 pinned = backupChat.pinned,
                 parentChatId = parentChatId,
-                parentMessageId = parentMessageId
+                parentMessageId = parentMessageId,
+                type = backupChat.type,
+                archived = backupChat.archived
             )
         )
+        if (backupChat.tags.isNotEmpty()) {
+            val tagIds = backupChat.tags.map { resolveTagId(it, tagIdByName) }
+            tagDao.insertCrossRefs(tagIds.map { ChatTagCrossRef(chatId = chatId, tagId = it) })
+        }
+        if (backupChat.tableColumns.isNotEmpty()) {
+            tableColumnDao.insertAll(
+                backupChat.tableColumns.mapIndexed { index, column ->
+                    TableColumn(chatId = chatId, position = index, name = column.name, isDate = column.isDate)
+                }
+            )
+        }
         backupChat.messages.forEach { backupMessage ->
             val messageId = messageDao.insert(
                 Message(
                     chatId = chatId,
                     text = backupMessage.text,
                     createdAt = backupMessage.createdAt,
-                    editedAt = backupMessage.editedAt
+                    editedAt = backupMessage.editedAt,
+                    checked = backupMessage.checked
                 )
             )
             backupMessage.thread?.let { threadBackupChat ->
-                insertBackupChatTree(threadBackupChat, parentChatId = chatId, parentMessageId = messageId)
+                insertBackupChatTree(threadBackupChat, parentChatId = chatId, parentMessageId = messageId, tagIdByName)
             }
         }
     }
@@ -160,20 +234,43 @@ class NotesRepository(
 
     suspend fun getMessages(chatId: Long): List<Message> = messageDao.getMessages(chatId)
 
-    suspend fun createChat(title: String, emoji: String, colorSeed: Int): Long {
-        return chatDao.insert(
-            Chat(
-                title = title,
-                emoji = emoji,
-                colorSeed = colorSeed,
-                createdAt = System.currentTimeMillis()
+    suspend fun createChat(
+        title: String,
+        emoji: String,
+        colorSeed: Int,
+        type: String = ChatType.NOTE,
+        columns: List<TableColumnSpec> = emptyList()
+    ): Long {
+        return appDatabase.withTransaction {
+            val chatId = chatDao.insert(
+                Chat(
+                    title = title,
+                    emoji = emoji,
+                    colorSeed = colorSeed,
+                    createdAt = System.currentTimeMillis(),
+                    type = type
+                )
             )
-        )
+            if (columns.isNotEmpty()) {
+                tableColumnDao.insertAll(
+                    columns.mapIndexed { index, column ->
+                        TableColumn(chatId = chatId, position = index, name = column.name, isDate = column.isDate)
+                    }
+                )
+            }
+            chatId
+        }
     }
 
     suspend fun renameChat(chatId: Long, title: String) = chatDao.renameChat(chatId, title)
 
     suspend fun setPinned(chatId: Long, pinned: Boolean) = chatDao.setPinned(chatId, pinned)
+
+    suspend fun updateDraft(chatId: Long, draft: String) = chatDao.updateDraft(chatId, draft)
+
+    suspend fun setArchived(chatId: Long, archived: Boolean) = chatDao.setArchived(chatId, archived)
+
+    fun observeArchivedCount(type: String? = null): Flow<Int> = chatDao.observeArchivedCount(type)
 
     suspend fun deleteChat(chat: Chat) = chatDao.delete(chat)
 
@@ -188,7 +285,8 @@ class NotesRepository(
                 colorSeed = parentChat?.colorSeed ?: 0,
                 createdAt = System.currentTimeMillis(),
                 parentChatId = parentChatId,
-                parentMessageId = parentMessageId
+                parentMessageId = parentMessageId,
+                type = if (parentChat?.type == ChatType.TABLE) ChatType.NOTE else parentChat?.type ?: ChatType.NOTE
             )
         )
     }
@@ -214,12 +312,25 @@ class NotesRepository(
         messageDao.update(
             message.copy(text = newText, editedAt = System.currentTimeMillis())
         )
+        chatDao.getThreadForMessage(message.id)?.let { threadChat ->
+            val parentChat = chatDao.getChat(message.chatId)
+            val title = if (parentChat?.type == ChatType.TABLE) {
+                tableRowPreview(decodeTableRow(newText))
+            } else {
+                newText.substringBefore('\n')
+            }
+            chatDao.renameChat(threadChat.id, title)
+        }
     }
 
     suspend fun deleteMessage(message: Message) = messageDao.delete(message)
+
+    suspend fun setMessageChecked(messageId: Long, checked: Boolean) = messageDao.setChecked(messageId, checked)
 
     suspend fun clearMessages(chatId: Long) = messageDao.deleteAllForChat(chatId)
 
     suspend fun getMessage(messageId: Long): Message? = messageDao.getMessage(messageId)
 }
+
+data class RestoreResult(val imported: Int, val skipped: Int)
 

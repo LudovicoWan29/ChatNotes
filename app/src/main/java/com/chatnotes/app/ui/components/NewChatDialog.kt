@@ -17,8 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,23 +40,40 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.chatnotes.app.data.ChatType
+import com.chatnotes.app.data.MAX_TABLE_COLUMNS
 import com.chatnotes.app.data.MAX_TAGS_PER_CHAT
+import com.chatnotes.app.data.MIN_TABLE_COLUMNS
 import com.chatnotes.app.data.Tag
+import com.chatnotes.app.data.TableColumnSpec
 import com.chatnotes.app.ui.theme.chatColors
 
 @Composable
 fun NewChatDialog(
     tags: List<Tag>,
+    type: String = ChatType.NOTE,
     onDismiss: () -> Unit,
-    onCreate: (title: String, emoji: String, tagIds: List<Long>) -> Unit
+    onCreate: (title: String, emoji: String, tagIds: List<Long>, columns: List<TableColumnSpec>) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var selectedEmoji by remember { mutableStateOf<String?>(null) }
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
+    var columnCount by remember { mutableStateOf(MIN_TABLE_COLUMNS) }
+    val columnNames = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { "" }) }
+    val columnIsDate = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { false }) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New note", fontWeight = FontWeight.Medium) },
+        title = {
+            Text(
+                when (type) {
+                    ChatType.CHECKLIST -> "New checklist"
+                    ChatType.TABLE -> "New table"
+                    else -> "New note"
+                },
+                fontWeight = FontWeight.Medium
+            )
+        },
         text = {
             Column {
                 OutlinedTextField(
@@ -112,11 +133,86 @@ fun NewChatDialog(
                         selectedTags.forEach { tag -> TagChip(tag) }
                     }
                 }
+
+                if (type == ChatType.TABLE) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Columns",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.chatColors.primaryText
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        (MIN_TABLE_COLUMNS..MAX_TABLE_COLUMNS).forEach { count ->
+                            FilterChip(
+                                selected = columnCount == count,
+                                onClick = { columnCount = count },
+                                label = { Text(count.toString()) }
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    for (index in 0 until columnCount) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = columnNames[index],
+                                onValueChange = { columnNames[index] = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                placeholder = { Text("Column ${index + 1}") },
+                                shape = RoundedCornerShape(10.dp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    disabledContainerColor = MaterialTheme.colorScheme.surface,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent,
+                                    focusedTextColor = MaterialTheme.chatColors.primaryText,
+                                    unfocusedTextColor = MaterialTheme.chatColors.primaryText,
+                                    focusedPlaceholderColor = MaterialTheme.chatColors.placeholder,
+                                    unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
+                                )
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            IconButton(onClick = { columnIsDate[index] = !columnIsDate[index] }) {
+                                Icon(
+                                    imageVector = Icons.Filled.CalendarMonth,
+                                    contentDescription = "Toggle date column",
+                                    tint = if (columnIsDate[index]) {
+                                        MaterialTheme.chatColors.primary
+                                    } else {
+                                        MaterialTheme.chatColors.secondaryText
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { selectedEmoji?.let { onCreate(title, it, selectedTagIds.toList()) } },
+                onClick = {
+                    selectedEmoji?.let {
+                        val columns = if (type == ChatType.TABLE) {
+                            List(columnCount) { index ->
+                                TableColumnSpec(
+                                    name = columnNames[index].trim().ifBlank { "Column ${index + 1}" },
+                                    isDate = columnIsDate[index]
+                                )
+                            }
+                        } else {
+                            emptyList()
+                        }
+                        onCreate(title, it, selectedTagIds.toList(), columns)
+                    }
+                },
                 enabled = title.isNotBlank() && selectedEmoji != null
             ) { Text("Create") }
         },

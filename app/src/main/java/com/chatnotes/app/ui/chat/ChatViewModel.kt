@@ -3,7 +3,12 @@ package com.chatnotes.app.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chatnotes.app.data.Chat
+import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.Message
+import com.chatnotes.app.data.TableColumn
+import com.chatnotes.app.data.decodeTableRow
+import com.chatnotes.app.data.encodeTableRow
+import com.chatnotes.app.data.tableRowPreview
 import com.chatnotes.app.export.ExportFormat
 import com.chatnotes.app.export.ExportRequest
 import com.chatnotes.app.export.suggestedFileName
@@ -48,11 +53,18 @@ class ChatViewModel(
         .map { parentChatId -> parentChatId?.let { repository.getOriginChatTitle(chatId) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val tableColumns: StateFlow<List<TableColumn>> = repository.observeTableColumns(chatId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val exportChannel = Channel<ExportRequest>(Channel.BUFFERED)
     val exportRequests: Flow<ExportRequest> = exportChannel.receiveAsFlow()
 
     private val shareChannel = Channel<String>(Channel.BUFFERED)
     val shareRequests: Flow<String> = shareChannel.receiveAsFlow()
+
+    fun saveDraft(text: String) {
+        viewModelScope.launch { repository.updateDraft(chatId, text) }
+    }
 
     fun sendMessage(text: String) {
         val trimmed = text.trim()
@@ -70,9 +82,25 @@ class ChatViewModel(
         viewModelScope.launch { repository.deleteMessage(message) }
     }
 
+    fun toggleMessageChecked(message: Message) {
+        viewModelScope.launch { repository.setMessageChecked(message.id, !message.checked) }
+    }
+
+    fun addTableRow(cells: List<String>) {
+        viewModelScope.launch { repository.sendMessage(chatId, encodeTableRow(cells)) }
+    }
+
+    fun editTableRow(message: Message, cells: List<String>) {
+        viewModelScope.launch { repository.editMessage(message, encodeTableRow(cells)) }
+    }
+
     fun openThread(message: Message, onReady: (Long) -> Unit) {
         viewModelScope.launch {
-            val title = if (message.text.length > 30) message.text.take(30) + "…" else message.text
+            val title = if (chat.value?.type == ChatType.TABLE) {
+                tableRowPreview(decodeTableRow(message.text))
+            } else {
+                message.text.substringBefore('\n')
+            }
             val threadId = repository.getOrCreateThread(chatId, message.id, title)
             onReady(threadId)
         }

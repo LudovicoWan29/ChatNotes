@@ -13,5 +13,8 @@ data class Chat(
     val createdAt: Long,
     val pinned: Boolean = false,
     val parentChatId: Long? = null,
-    val parentMessageId: Long? = null
+    val parentMessageId: Long? = null,
+    val draftText: String = "",
+    val archived: Boolean = false,
+    val type: String = ChatType.NOTE
 )

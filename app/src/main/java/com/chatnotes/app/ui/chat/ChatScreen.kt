@@ -22,17 +22,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextSnippet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +57,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +66,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Column
@@ -76,12 +86,18 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 import sh.calvin.reorderable.ReorderableItem
 
 import com.chatnotes.app.export.ExportFormat
+import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.Message
+import com.chatnotes.app.data.decodeTableRow
+import com.chatnotes.app.data.tableRowPreview
 import com.chatnotes.app.ui.components.AppDropdownMenu
 import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.ExportAction
 import com.chatnotes.app.ui.components.ExportBottomSheet
 import com.chatnotes.app.ui.components.MessageBubble
+import com.chatnotes.app.ui.components.TableDataRow
+import com.chatnotes.app.ui.components.TableHeaderRow
+import com.chatnotes.app.ui.components.TableRowDialog
 import com.chatnotes.app.ui.components.TextInputDialog
 import com.chatnotes.app.ui.rememberFileExportLauncher
 import com.chatnotes.app.ui.rememberShareTextLauncher
@@ -102,13 +118,16 @@ fun ChatScreen(
     val threadReplyCounts by viewModel.threadReplyCounts.collectAsState()
     val originChatTitle by viewModel.originChatTitle.collectAsState()
 
-    var inputText by remember { mutableStateOf("") }
     var menuExpanded by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Message?>(null) }
+    var deleteMessageTarget by remember { mutableStateOf<Message?>(null) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var showAddRowDialog by remember { mutableStateOf(false) }
+    var editRowTarget by remember { mutableStateOf<Message?>(null) }
+    val tableColumns by viewModel.tableColumns.collectAsState()
 
     val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
@@ -135,6 +154,10 @@ fun ChatScreen(
     }
     val currentChat = chat ?: return
     val displayTitle = if (currentChat.parentChatId != null) originChatTitle else currentChat.title
+    val isChecklist = currentChat.type == ChatType.CHECKLIST
+    val isTable = currentChat.type == ChatType.TABLE
+
+    var inputText by rememberSaveable(currentChat.id) { mutableStateOf(currentChat.draftText) }
 
     Scaffold(
         topBar = {
@@ -149,13 +172,22 @@ fun ChatScreen(
                         ChatAvatar(emoji = currentChat.emoji, colorSeed = currentChat.colorSeed, size = 36.dp)
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
-                            displayTitle?.let { Text(it, fontWeight = FontWeight.Medium) }
+                            displayTitle?.let {
+                                Text(
+                                    text = it,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             if (currentChat.parentChatId != null) {
                                 currentChat.title.let {
                                     Text(
-                                        text = it.substringBefore('\n').take(30),
+                                        text = it.substringBefore('\n'),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.8f)
+                                        color = Color.White.copy(alpha = 0.8f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -206,10 +238,30 @@ fun ChatScreen(
                         isMoveMode = false
                     }) { Text("Done") }
                 }
+            } else if (isTable) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Button(
+                        onClick = { showAddRowDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.chatColors.primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Add row")
+                    }
+                }
             } else {
                 TextField(
                     value = inputText,
-                    onValueChange = { inputText = it },
+                    onValueChange = { inputText = it; viewModel.saveDraft(it) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -222,7 +274,7 @@ fun ChatScreen(
                                 inputFocusRequester.requestFocus()
                             }
                         },
-                    placeholder = { Text("Write a note…") },
+                    placeholder = { Text(if (isChecklist) "Add item…" else "Write a note…") },
                     shape = RoundedCornerShape(22.dp),
                     colors = TextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -246,6 +298,7 @@ fun ChatScreen(
                                 onClick = {
                                     viewModel.sendMessage(inputText)
                                     inputText = ""
+                                    viewModel.saveDraft("")
                                 }
                             ) {
                                 Icon(
@@ -267,7 +320,87 @@ fun ChatScreen(
                 .padding(padding)
         ) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (messages.isEmpty()) {
+                if (isMoveMode) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        items(workingMessages, key = { it.id }) { message ->
+                            ReorderableItem(reorderableLazyListState, key = message.id) { _ ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(modifier = Modifier.draggableHandle(), onClick = {}) {
+                                        Icon(Icons.Filled.DragIndicator, contentDescription = "Drag to reorder")
+                                    }
+                                    if (isTable) {
+                                        Text(
+                                            text = tableRowPreview(decodeTableRow(message.text)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(vertical = 2.dp, horizontal = 8.dp),
+                                            color = MaterialTheme.chatColors.primaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    } else {
+                                        MessageBubble(
+                                            message = message,
+                                            modifier = Modifier.padding(vertical = 2.dp),
+                                            hasThread = threadReplyCounts.containsKey(message.id),
+                                            checklist = isChecklist,
+                                            onEdit = {}, onDelete = {}, onCopy = {}, onOpenThread = {}
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (isTable) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            TableHeaderRow(columns = tableColumns)
+                            if (messages.isEmpty()) {
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "No rows yet. Tap “Add row” below.",
+                                        modifier = Modifier.padding(24.dp),
+                                        color = MaterialTheme.chatColors.secondaryText
+                                    )
+                                }
+                            } else {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                ) {
+                                    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                                        if (index > 0) HorizontalDivider()
+                                        TableDataRow(
+                                            cells = decodeTableRow(message.text),
+                                            columnCount = tableColumns.size,
+                                            hasThread = threadReplyCounts.containsKey(message.id),
+                                            onEdit = { editRowTarget = message },
+                                            onOpenThread = {
+                                                viewModel.openThread(message) { threadId ->
+                                                    onOpenThread(threadId)
+                                                }
+                                            },
+                                            onDelete = { deleteMessageTarget = message }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (messages.isEmpty()) {
                     Text(
                         text = "No notes yet. Write your first message below.",
                         modifier = Modifier
@@ -276,52 +409,58 @@ fun ChatScreen(
                         color = MaterialTheme.chatColors.secondaryText
                     )
                 } else {
-                    if (isMoveMode) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                        ) {
-                            items(workingMessages, key = { it.id }) { message ->
-                                ReorderableItem(reorderableLazyListState, key = message.id) { _ ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(modifier = Modifier.draggableHandle(), onClick = {}) {
-                                            Icon(Icons.Filled.DragIndicator, contentDescription = "Drag to reorder")
-                                        }
-                                        MessageBubble(
-                                            message = message,
-                                            modifier = Modifier.padding(vertical = 2.dp),
-                                            hasThread = threadReplyCounts.containsKey(message.id),
-                                            onEdit = {}, onDelete = {}, onCopy = {}, onOpenThread = {}
+                    val uncheckedMessages = if (isChecklist) messages.filter { !it.checked } else messages
+                    val checkedMessages = if (isChecklist) messages.filter { it.checked } else emptyList()
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        items(uncheckedMessages, key = { it.id }) { message ->
+                            MessageBubble(
+                                message = message,
+                                modifier = Modifier.padding(vertical = 3.dp),
+                                hasThread = threadReplyCounts.containsKey(message.id),
+                                checklist = isChecklist,
+                                onToggleChecked = { viewModel.toggleMessageChecked(message) },
+                                onEdit = { editTarget = message },
+                                onDelete = { deleteMessageTarget = message },
+                                onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
+                                onOpenThread = {
+                                    viewModel.openThread(message) { threadId ->
+                                        onOpenThread(
+                                            threadId
                                         )
                                     }
                                 }
-                            }
+                            )
                         }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
-                        ) {
-                            val displayMessages = if (isMoveMode) workingMessages else messages
-                            items(displayMessages, key = { it.id }) { message ->
-                                MessageBubble(
-                                    message = message,
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    hasThread = threadReplyCounts.containsKey(message.id),
-                                    onEdit = { editTarget = message },
-                                    onDelete = { viewModel.deleteMessage(message) },
-                                    onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
-                                    onOpenThread = {
-                                        viewModel.openThread(message) { threadId ->
-                                            onOpenThread(
-                                                threadId
-                                            )
-                                        }
-                                    }
+                        if (checkedMessages.isNotEmpty() && uncheckedMessages.isNotEmpty()) {
+                            item(key = "checked-divider") {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    color = MaterialTheme.chatColors.secondaryText.copy(alpha = 0.4f)
                                 )
                             }
+                        }
+                        items(checkedMessages, key = { it.id }) { message ->
+                            MessageBubble(
+                                message = message,
+                                modifier = Modifier.padding(vertical = if (isChecklist) 0.dp else 2.dp),
+                                hasThread = threadReplyCounts.containsKey(message.id),
+                                checklist = isChecklist,
+                                onToggleChecked = { viewModel.toggleMessageChecked(message) },
+                                onEdit = { editTarget = message },
+                                onDelete = { deleteMessageTarget = message },
+                                onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
+                                onOpenThread = {
+                                    viewModel.openThread(message) { threadId ->
+                                        onOpenThread(
+                                            threadId
+                                        )
+                                    }
+                                }
+                            )
                         }
                     }
                 }
@@ -333,26 +472,43 @@ fun ChatScreen(
         ExportBottomSheet(
             title = "Export & share",
             subtitle = currentChat.title,
-            actions = listOf(
-                ExportAction(
-                    icon = Icons.Filled.Description,
-                    title = "Export as MD",
-                    subtitle = "Markdown document",
-                    onClick = { viewModel.exportChat(ExportFormat.MARKDOWN) }
-                ),
-                ExportAction(
-                    icon = Icons.AutoMirrored.Filled.TextSnippet,
-                    title = "Export as TXT",
-                    subtitle = "Plain text file",
-                    onClick = { viewModel.exportChat(ExportFormat.PLAIN_TEXT) }
-                ),
-                ExportAction(
-                    icon = Icons.Filled.Share,
-                    title = "Share raw text",
-                    subtitle = "Send the markdown source",
-                    onClick = { viewModel.shareChatAsText() }
+            actions = if (isTable) {
+                listOf(
+                    ExportAction(
+                        icon = Icons.Filled.TableChart,
+                        title = "Export as CSV",
+                        subtitle = "Spreadsheet-compatible file",
+                        onClick = { viewModel.exportChat(ExportFormat.CSV) }
+                    ),
+                    ExportAction(
+                        icon = Icons.Filled.Description,
+                        title = "Export as MD",
+                        subtitle = "Markdown table",
+                        onClick = { viewModel.exportChat(ExportFormat.MARKDOWN) }
+                    )
                 )
-            ),
+            } else {
+                listOf(
+                    ExportAction(
+                        icon = Icons.Filled.Description,
+                        title = "Export as MD",
+                        subtitle = "Markdown document",
+                        onClick = { viewModel.exportChat(ExportFormat.MARKDOWN) }
+                    ),
+                    ExportAction(
+                        icon = Icons.AutoMirrored.Filled.TextSnippet,
+                        title = "Export as TXT",
+                        subtitle = "Plain text file",
+                        onClick = { viewModel.exportChat(ExportFormat.PLAIN_TEXT) }
+                    ),
+                    ExportAction(
+                        icon = Icons.Filled.Share,
+                        title = "Share raw text",
+                        subtitle = "Send the markdown source",
+                        onClick = { viewModel.shareChatAsText() }
+                    )
+                )
+            },
             onDismiss = { showExportSheet = false }
         )
     }
@@ -374,6 +530,52 @@ fun ChatScreen(
             confirmLabel = "Save",
             onDismiss = { editTarget = null },
             onConfirm = { newText -> viewModel.editMessage(message, newText); editTarget = null }
+        )
+    }
+
+    if (showAddRowDialog) {
+        TableRowDialog(
+            title = "Add row",
+            columns = tableColumns,
+            onDismiss = { showAddRowDialog = false },
+            onConfirm = { cells ->
+                viewModel.addTableRow(cells)
+                showAddRowDialog = false
+            }
+        )
+    }
+
+    editRowTarget?.let { message ->
+        TableRowDialog(
+            title = "Edit row",
+            columns = tableColumns,
+            initialValues = decodeTableRow(message.text),
+            onDismiss = { editRowTarget = null },
+            onConfirm = { cells ->
+                viewModel.editTableRow(message, cells)
+                editRowTarget = null
+            }
+        )
+    }
+
+    deleteMessageTarget?.let { message ->
+        AlertDialog(
+            onDismissRequest = { deleteMessageTarget = null },
+            title = { Text(if (isTable) "Delete row?" else "Delete message?") },
+            text = {
+                Text(
+                    if (isTable) "This row will be permanently deleted." else "This note will be permanently deleted."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteMessage(message)
+                    deleteMessageTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteMessageTarget = null }) { Text("Cancel") }
+            }
         )
     }
 

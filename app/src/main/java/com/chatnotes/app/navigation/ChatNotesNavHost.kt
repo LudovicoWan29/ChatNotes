@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.repository.NotesRepository
 import com.chatnotes.app.ui.ChatListViewModelFactory
 import com.chatnotes.app.ui.ChatViewModelFactory
@@ -20,7 +21,9 @@ private object Routes {
     const val CHAT_LIST = "chatList"
     const val CHAT = "chat/{chatId}"
     const val ABOUT = "about"
+    const val ARCHIVED = "archived?type={type}"
     fun chat(chatId: Long) = "chat/$chatId"
+    fun archived(type: String?) = "archived?type=${type ?: ""}"
 }
 
 @Composable
@@ -33,13 +36,35 @@ fun ChatNotesNavHost(
 
     NavHost(navController = navController, startDestination = Routes.CHAT_LIST) {
         composable(Routes.CHAT_LIST) {
-            val viewModel: ChatListViewModel = viewModel(factory = ChatListViewModelFactory(repository))
+            val viewModel: ChatListViewModel = viewModel(
+                factory = ChatListViewModelFactory(repository, initialTypeFilter = ChatType.NOTE)
+            )
             ChatListScreen(
                 viewModel = viewModel,
                 onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
                 onOpenAbout = { navController.navigate(Routes.ABOUT) },
                 isDarkTheme = isDarkTheme,
-                onToggleTheme = onToggleTheme
+                onToggleTheme = onToggleTheme,
+                onOpenArchived = { type -> navController.navigate(Routes.archived(type)) }
+            )
+        }
+        composable(
+            route = Routes.ARCHIVED,
+            arguments = listOf(navArgument("type") { type = NavType.StringType; defaultValue = "" })
+        ) { backStackEntry ->
+            val typeArg = backStackEntry.arguments?.getString("type")?.takeIf { it.isNotEmpty() }
+            val viewModel: ChatListViewModel = viewModel(
+                factory = ChatListViewModelFactory(repository, archived = true, initialTypeFilter = typeArg),
+                key = "archived_${typeArg ?: "all"}"
+            )
+            ChatListScreen(
+                viewModel = viewModel,
+                onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
+                onOpenAbout = {},
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                archived = true,
+                onBack = { navController.popBackStack() }
             )
         }
         composable(

@@ -1,0 +1,126 @@
+package com.chatnotes.app.ui.components
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.chatnotes.app.data.TableColumn
+import com.chatnotes.app.ui.theme.chatColors
+
+/** A row of column name headers for a table-type chat, styled like the chat's own top bar. */
+@Composable
+fun TableHeaderRow(columns: List<TableColumn>, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.chatColors.bubbleOutgoing)
+            .padding(horizontal = 8.dp, vertical = 10.dp)
+    ) {
+        columns.forEach { column ->
+            Row(
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (column.isDate) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = Color.White
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text = column.name,
+                    color = Color.White,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** One data row of a table-type chat: one cell per column, tap to edit, long-press for more actions. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TableDataRow(
+    cells: List<String>,
+    columnCount: Int,
+    hasThread: Boolean,
+    onEdit: () -> Unit,
+    onOpenThread: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onEdit, onLongClick = { menuExpanded = true })
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (index in 0 until columnCount) {
+                Text(
+                    text = cells.getOrElse(index) { "" },
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    color = MaterialTheme.chatColors.primaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (hasThread) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "Open thread",
+                    tint = MaterialTheme.chatColors.secondaryText,
+                    modifier = Modifier.size(18.dp).clickable(onClick = onOpenThread)
+                )
+            }
+        }
+
+        AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Edit", color = MaterialTheme.chatColors.primaryText) },
+                onClick = { menuExpanded = false; onEdit() }
+            )
+            DropdownMenuItem(
+                text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
+                onClick = { menuExpanded = false; onOpenThread() }
+            )
+            DropdownMenuItem(
+                text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) },
+                onClick = { menuExpanded = false; onDelete() }
+            )
+        }
+    }
+}

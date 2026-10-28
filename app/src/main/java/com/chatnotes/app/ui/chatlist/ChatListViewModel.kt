@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.chatnotes.app.backup.BackupJson
 import com.chatnotes.app.backup.BackupPayload
 import com.chatnotes.app.data.ChatListItem
+import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.Tag
+import com.chatnotes.app.data.TableColumnSpec
 import com.chatnotes.app.export.ExportFormat
 import com.chatnotes.app.export.ExportRequest
 import com.chatnotes.app.export.suggestedFileName
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -30,18 +33,32 @@ import kotlin.random.Random
 private fun randomAvatarColorIndex(): Int = Random.nextInt(AvatarPalette.size)
 
 class ChatListViewModel(
-    private val repository: NotesRepository
+    private val repository: NotesRepository,
+    private val archived: Boolean = false,
+    initialTypeFilter: String? = null
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
+    private val typeFilter = MutableStateFlow(initialTypeFilter)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val chatList: StateFlow<List<ChatListItem>> = searchQuery
-        .flatMapLatest { query -> repository.observeChatList(query) }
+    val chatList: StateFlow<List<ChatListItem>> = combine(searchQuery, typeFilter) { query, type -> query to type }
+        .flatMapLatest { (query, type) -> repository.observeChatList(query, archived, type) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val selectedTypeFilter: StateFlow<String?> = typeFilter
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val archivedCount: StateFlow<Int> = typeFilter
+        .flatMapLatest { type -> repository.observeArchivedCount(type) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     fun setSearchQuery(query: String) {
         searchQuery.value = query
+    }
+
+    fun setTypeFilter(type: String?) {
+        typeFilter.value = type
     }
 
     val tags: StateFlow<List<Tag>> = repository.observeTags()
@@ -67,10 +84,16 @@ class ChatListViewModel(
     private val shareChannel = Channel<String>(Channel.BUFFERED)
     val shareRequests: Flow<String> = shareChannel.receiveAsFlow()
 
-    fun createChat(title: String, emoji: String, onCreated: (Long) -> Unit) {
+    fun createChat(
+        title: String,
+        emoji: String,
+        type: String = ChatType.NOTE,
+        columns: List<TableColumnSpec> = emptyList(),
+        onCreated: (Long) -> Unit
+    ) {
         val trimmed = title.trim().ifBlank { "New chat" }
         viewModelScope.launch {
-            val id = repository.createChat(trimmed, emoji, randomAvatarColorIndex())
+            val id = repository.createChat(trimmed, emoji, randomAvatarColorIndex(), type, columns)
             onCreated(id)
         }
     }
@@ -89,6 +112,10 @@ class ChatListViewModel(
         viewModelScope.launch {
             repository.getChat(item.id)?.let { repository.deleteChat(it) }
         }
+    }
+
+    fun setArchived(item: ChatListItem, archived: Boolean) {
+        viewModelScope.launch { repository.setArchived(item.id, archived) }
     }
 
     fun exportChat(chatId: Long, format: ExportFormat) {
@@ -142,14 +169,18 @@ class ChatListViewModel(
         }
     }
 
-    fun restoreBackup(json: String, onResult: (success: Boolean, chatsImported: Int) -> Unit) {
+    fun restoreBackup(
+        json: String,
+        wipeExisting: Boolean,
+        onResult: (success: Boolean, imported: Int, skipped: Int) -> Unit
+    ) {
         viewModelScope.launch {
             try {
                 val payload = BackupJson.decodeFromString<BackupPayload>(json)
-                repository.restoreBackup(payload)
-                onResult(true, payload.chats.size)
+                val result = repository.restoreBackup(payload, wipeExisting)
+                onResult(true, result.imported, result.skipped)
             } catch (e: Exception) {
-                onResult(false, 0)
+                onResult(false, 0, 0)
             }
         }
     }
