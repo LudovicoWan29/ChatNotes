@@ -20,6 +20,7 @@ import com.chatnotes.app.data.TagDao
 import com.chatnotes.app.data.TableColumn
 import com.chatnotes.app.data.TableColumnDao
 import com.chatnotes.app.data.TableColumnSpec
+import com.chatnotes.app.data.TableColumnType
 import com.chatnotes.app.data.ThreadSummary
 import com.chatnotes.app.data.decodeTableRow
 import com.chatnotes.app.data.tableRowPreview
@@ -109,7 +110,7 @@ class NotesRepository(
         }
         val tags = tagDao.getTagsForChat(chat.id).map { BackupTag(name = it.name, color = it.color) }
         val tableColumns = tableColumnDao.getColumnsForChat(chat.id)
-            .map { BackupTableColumn(name = it.name, isDate = it.isDate) }
+            .map { BackupTableColumn(name = it.name, columnType = it.columnType) }
         return BackupChat(
             title = chat.title,
             emoji = chat.emoji,
@@ -192,7 +193,14 @@ class NotesRepository(
         if (backupChat.tableColumns.isNotEmpty()) {
             tableColumnDao.insertAll(
                 backupChat.tableColumns.mapIndexed { index, column ->
-                    TableColumn(chatId = chatId, position = index, name = column.name, isDate = column.isDate)
+                    val resolvedType = if (column.columnType != TableColumnType.TEXT) {
+                        column.columnType
+                    } else if (column.isDate) {
+                        TableColumnType.DATE
+                    } else {
+                        TableColumnType.TEXT
+                    }
+                    TableColumn(chatId = chatId, position = index, name = column.name, columnType = resolvedType)
                 }
             )
         }
@@ -254,7 +262,7 @@ class NotesRepository(
             if (columns.isNotEmpty()) {
                 tableColumnDao.insertAll(
                     columns.mapIndexed { index, column ->
-                        TableColumn(chatId = chatId, position = index, name = column.name, isDate = column.isDate)
+                        TableColumn(chatId = chatId, position = index, name = column.name, columnType = column.columnType)
                     }
                 )
             }

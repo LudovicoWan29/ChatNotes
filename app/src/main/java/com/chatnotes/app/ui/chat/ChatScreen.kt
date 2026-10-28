@@ -385,7 +385,7 @@ fun ChatScreen(
                                         if (index > 0) HorizontalDivider()
                                         TableDataRow(
                                             cells = decodeTableRow(message.text),
-                                            columnCount = tableColumns.size,
+                                            columns = tableColumns,
                                             hasThread = threadReplyCounts.containsKey(message.id),
                                             onEdit = { editRowTarget = message },
                                             onOpenThread = {

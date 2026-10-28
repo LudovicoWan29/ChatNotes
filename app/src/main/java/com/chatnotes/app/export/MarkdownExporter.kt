@@ -1,7 +1,9 @@
 package com.chatnotes.app.export
 
 import com.chatnotes.app.data.ChatType
+import com.chatnotes.app.data.TableColumnType
 import com.chatnotes.app.data.decodeTableRow
+import com.chatnotes.app.data.starsText
 import com.chatnotes.app.data.tableRowPreview
 
 object MarkdownExporter : ChatExporter {
@@ -29,7 +31,17 @@ object MarkdownExporter : ChatExporter {
         for (item in chatExport.messages) {
             val cells = decodeTableRow(item.message.text)
             sb.append("| ")
-                .append(columns.indices.joinToString(" | ") { index -> escapeCell(cells.getOrElse(index) { "" }) })
+                .append(
+                    columns.indices.joinToString(" | ") { index ->
+                        val raw = cells.getOrElse(index) { "" }
+                        val value = if (columns[index].columnType == TableColumnType.STARS) {
+                            starsText(raw.toIntOrNull() ?: 0)
+                        } else {
+                            raw
+                        }
+                        escapeCell(value)
+                    }
+                )
                 .append(" |\n")
         }
 

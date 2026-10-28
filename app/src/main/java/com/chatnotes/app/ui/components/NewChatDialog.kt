@@ -18,6 +18,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -46,6 +48,7 @@ import com.chatnotes.app.data.MAX_TAGS_PER_CHAT
 import com.chatnotes.app.data.MIN_TABLE_COLUMNS
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.data.TableColumnSpec
+import com.chatnotes.app.data.TableColumnType
 import com.chatnotes.app.ui.theme.chatColors
 
 @Composable
@@ -60,7 +63,7 @@ fun NewChatDialog(
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
     var columnCount by remember { mutableStateOf(MIN_TABLE_COLUMNS) }
     val columnNames = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { "" }) }
-    val columnIsDate = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { false }) }
+    val columnTypes = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { TableColumnType.TEXT }) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -180,14 +183,18 @@ fun NewChatDialog(
                                 )
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            IconButton(onClick = { columnIsDate[index] = !columnIsDate[index] }) {
+                            IconButton(onClick = { columnTypes[index] = nextColumnType(columnTypes[index]) }) {
                                 Icon(
-                                    imageVector = Icons.Filled.CalendarMonth,
-                                    contentDescription = "Toggle date column",
-                                    tint = if (columnIsDate[index]) {
-                                        MaterialTheme.chatColors.primary
-                                    } else {
+                                    imageVector = when (columnTypes[index]) {
+                                        TableColumnType.DATE -> Icons.Filled.CalendarMonth
+                                        TableColumnType.STARS -> Icons.Filled.Star
+                                        else -> Icons.Filled.TextFields
+                                    },
+                                    contentDescription = "Column type: ${columnTypes[index].lowercase()}",
+                                    tint = if (columnTypes[index] == TableColumnType.TEXT) {
                                         MaterialTheme.chatColors.secondaryText
+                                    } else {
+                                        MaterialTheme.chatColors.primary
                                     }
                                 )
                             }
@@ -204,7 +211,7 @@ fun NewChatDialog(
                             List(columnCount) { index ->
                                 TableColumnSpec(
                                     name = columnNames[index].trim().ifBlank { "Column ${index + 1}" },
-                                    isDate = columnIsDate[index]
+                                    columnType = columnTypes[index]
                                 )
                             }
                         } else {
@@ -220,6 +227,12 @@ fun NewChatDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+private fun nextColumnType(current: String): String = when (current) {
+    TableColumnType.TEXT -> TableColumnType.DATE
+    TableColumnType.DATE -> TableColumnType.STARS
+    else -> TableColumnType.TEXT
 }
 
 @Composable

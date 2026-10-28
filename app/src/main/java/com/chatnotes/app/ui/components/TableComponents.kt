@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chatnotes.app.data.TableColumn
+import com.chatnotes.app.data.TableColumnType
+import com.chatnotes.app.data.starsText
 import com.chatnotes.app.ui.theme.chatColors
 
 /** A row of column name headers for a table-type chat, styled like the chat's own top bar. */
@@ -46,9 +49,14 @@ fun TableHeaderRow(columns: List<TableColumn>, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (column.isDate) {
+                val headerIcon = when (column.columnType) {
+                    TableColumnType.DATE -> Icons.Filled.CalendarMonth
+                    TableColumnType.STARS -> Icons.Filled.Star
+                    else -> null
+                }
+                if (headerIcon != null) {
                     Icon(
-                        imageVector = Icons.Filled.CalendarMonth,
+                        imageVector = headerIcon,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                         tint = Color.White
@@ -72,7 +80,7 @@ fun TableHeaderRow(columns: List<TableColumn>, modifier: Modifier = Modifier) {
 @Composable
 fun TableDataRow(
     cells: List<String>,
-    columnCount: Int,
+    columns: List<TableColumn>,
     hasThread: Boolean,
     onEdit: () -> Unit,
     onOpenThread: () -> Unit,
@@ -89,9 +97,15 @@ fun TableDataRow(
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            for (index in 0 until columnCount) {
+            columns.forEachIndexed { index, column ->
+                val rawValue = cells.getOrElse(index) { "" }
+                val text = if (column.columnType == TableColumnType.STARS) {
+                    starsText(rawValue.toIntOrNull() ?: 0)
+                } else {
+                    rawValue
+                }
                 Text(
-                    text = cells.getOrElse(index) { "" },
+                    text = text,
                     modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                     color = MaterialTheme.chatColors.primaryText,
                     maxLines = 2,

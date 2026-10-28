@@ -1,5 +1,6 @@
 package com.chatnotes.app.backup
 
+import com.chatnotes.app.data.TableColumnType
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -50,6 +51,8 @@ data class BackupTag(
 @Serializable
 data class BackupTableColumn(
     val name: String,
+    val columnType: String = TableColumnType.TEXT,
+    /** Legacy field from backups taken before column types beyond "date" existed. */
     val isDate: Boolean = false
 )
 
