@@ -59,7 +59,7 @@ fun NewChatDialog(
     onCreate: (title: String, emoji: String, tagIds: List<Long>, columns: List<TableColumnSpec>) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var selectedEmoji by remember { mutableStateOf<String?>(null) }
+    var selectedEmoji by remember { mutableStateOf<String?>(CHAT_ICON_OPTIONS.first().emoji) }
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
     var columnCount by remember { mutableStateOf(MIN_TABLE_COLUMNS) }
     val columnNames = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { "" }) }
