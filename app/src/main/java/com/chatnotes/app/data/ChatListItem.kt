@@ -11,5 +11,6 @@ data class ChatListItem(
     val colorSeed: Int,
     val pinned: Boolean,
     val createdAt: Long,
+    val folderId: Long?,
     val lastActivityAt: Long?
 )

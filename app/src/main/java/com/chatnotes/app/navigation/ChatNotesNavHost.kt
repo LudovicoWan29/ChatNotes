@@ -21,8 +21,10 @@ private object Routes {
     const val CHAT_LIST = "chatList"
     const val CHAT = "chat/{chatId}"
     const val ABOUT = "about"
+    const val FOLDER = "folder/{folderId}"
     const val ARCHIVED = "archived?type={type}"
     fun chat(chatId: Long) = "chat/$chatId"
+    fun folder(folderId: Long) = "folder/$folderId"
     fun archived(type: String?) = "archived?type=${type ?: ""}"
 }
 
@@ -42,6 +44,7 @@ fun ChatNotesNavHost(
             ChatListScreen(
                 viewModel = viewModel,
                 onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
+                onOpenFolder = { folderId -> navController.navigate(Routes.folder(folderId)) },
                 onOpenAbout = { navController.navigate(Routes.ABOUT) },
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
@@ -65,6 +68,25 @@ fun ChatNotesNavHost(
                 onToggleTheme = onToggleTheme,
                 archived = true,
                 onBack = { navController.popBackStack() }
+            )
+        }
+        composable(
+            route = Routes.FOLDER,
+            arguments = listOf(navArgument("folderId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val folderId = backStackEntry.arguments?.getLong("folderId") ?: return@composable
+            val viewModel: ChatListViewModel = viewModel(
+                factory = ChatListViewModelFactory(repository, folderId = folderId),
+                key = "folder_$folderId"
+            )
+            ChatListScreen(
+                viewModel = viewModel,
+                onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
+                onOpenAbout = {},
+                isDarkTheme = isDarkTheme,
+                onToggleTheme = onToggleTheme,
+                onBack = { navController.popBackStack() },
+                onGoHome = { navController.popBackStack(Routes.CHAT_LIST, inclusive = false) }
             )
         }
         composable(

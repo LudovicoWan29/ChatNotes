@@ -41,4 +41,3 @@ google-services.json
 .externalNativeBuild
 .cxx
 /app/build
-/app/schemas

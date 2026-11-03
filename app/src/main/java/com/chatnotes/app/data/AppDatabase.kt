@@ -8,8 +8,8 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Chat::class, Message::class, Tag::class, ChatTagCrossRef::class, TableColumn::class],
-    version = 11,
+    entities = [Chat::class, Message::class, Tag::class, ChatTagCrossRef::class, TableColumn::class, Folder::class],
+    version = 12,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -18,6 +18,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
     abstract fun tagDao(): TagDao
     abstract fun tableColumnDao(): TableColumnDao
+    abstract fun folderDao(): FolderDao
 
     companion object {
         @Volatile
@@ -74,6 +75,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `emoji` TEXT NOT NULL, `colorSeed` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `pinned` INTEGER NOT NULL)"
+                )
+                db.execSQL("ALTER TABLE chats ADD COLUMN folderId INTEGER")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_chats_folderId` ON `chats` (`folderId`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -81,7 +94,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "chat_notes.db"
                 )
-                    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .fallbackToDestructiveMigration()
                     .build().also { instance = it }
             }

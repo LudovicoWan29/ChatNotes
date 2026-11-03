@@ -2,6 +2,7 @@ package com.chatnotes.app.repository
 
 import androidx.room.withTransaction
 import com.chatnotes.app.backup.BackupChat
+import com.chatnotes.app.backup.BackupFolder
 import com.chatnotes.app.backup.BackupMessage
 import com.chatnotes.app.backup.BackupPayload
 import com.chatnotes.app.backup.BackupTableColumn
@@ -13,6 +14,10 @@ import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.data.ChatTagCrossRef
 import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.DEFAULT_TAGS
+import com.chatnotes.app.data.FOLDER_EMOJI
+import com.chatnotes.app.data.Folder
+import com.chatnotes.app.data.FolderDao
+import com.chatnotes.app.data.FolderListItem
 import com.chatnotes.app.data.Message
 import com.chatnotes.app.data.MessageDao
 import com.chatnotes.app.data.Tag
@@ -35,13 +40,44 @@ class NotesRepository(
     private val messageDao: MessageDao,
     private val tagDao: TagDao,
     private val tableColumnDao: TableColumnDao,
+    private val folderDao: FolderDao,
     private val appDatabase: AppDatabase
 ) {
     fun observeTableColumns(chatId: Long): Flow<List<TableColumn>> = tableColumnDao.observeColumnsForChat(chatId)
 
     suspend fun getTableColumns(chatId: Long): List<TableColumn> = tableColumnDao.getColumnsForChat(chatId)
-    fun observeChatList(query: String, archived: Boolean = false, type: String? = null): Flow<List<ChatListItem>> =
-        chatDao.observeChatList(query, archived, type)
+    fun observeChatList(
+        query: String,
+        archived: Boolean = false,
+        type: String? = null,
+        folderId: Long? = null
+    ): Flow<List<ChatListItem>> = chatDao.observeChatList(query, archived, type, folderId)
+
+    fun observeFolderList(query: String): Flow<List<FolderListItem>> = folderDao.observeFolderList(query)
+
+    fun observeFolders(): Flow<List<Folder>> = folderDao.observeFolders()
+
+    fun observeFolder(folderId: Long): Flow<Folder?> = folderDao.observeFolder(folderId)
+
+    suspend fun createFolder(title: String, emoji: String, colorSeed: Int): Long =
+        folderDao.insert(
+            Folder(title = title, emoji = emoji, colorSeed = colorSeed, createdAt = System.currentTimeMillis())
+        )
+
+    suspend fun renameFolder(folderId: Long, title: String) = folderDao.rename(folderId, title)
+
+    suspend fun setFolderPinned(folderId: Long, pinned: Boolean) = folderDao.setPinned(folderId, pinned)
+
+    suspend fun moveChatToFolder(chatId: Long, folderId: Long?) = folderDao.setChatFolder(chatId, folderId)
+
+    /** Deletes the folder; its notes are either deleted too or moved back to the root list. */
+    suspend fun deleteFolder(folderId: Long, deleteNotes: Boolean) {
+        appDatabase.withTransaction {
+            val folder = folderDao.getFolder(folderId) ?: return@withTransaction
+            if (deleteNotes) folderDao.deleteChatsInFolder(folderId) else folderDao.clearFolderForChats(folderId)
+            folderDao.delete(folder)
+        }
+    }
 
     fun observeTags(): Flow<List<Tag>> = tagDao.observeTags()
 
@@ -93,16 +129,43 @@ class NotesRepository(
     }
 
     suspend fun buildBackup(): BackupPayload {
-        val chats = chatDao.getTopLevelChats().map { buildBackupChatTree(it) }
-        return BackupPayload(exportedAt = System.currentTimeMillis(), chats = chats)
+        val folders = folderDao.getAllFolders()
+        val folderTitleById = folders.associate { it.id to it.title }
+        val chats = chatDao.getTopLevelChats().map { buildBackupChatTree(it, folderTitleById) }
+        return BackupPayload(
+            exportedAt = System.currentTimeMillis(),
+            chats = chats,
+            folders = folders.map { it.toBackup() }
+        )
     }
+
+    /** Backup of a single folder: the folder itself plus every note in it, archived ones included. */
+    suspend fun buildFolderBackup(folderId: Long): BackupPayload? {
+        val folder = folderDao.getFolder(folderId) ?: return null
+        val titles = mapOf(folder.id to folder.title)
+        val chats = chatDao.getTopLevelChats()
+            .filter { it.folderId == folderId }
+            .map { buildBackupChatTree(it, titles) }
+        return BackupPayload(
+            exportedAt = System.currentTimeMillis(),
+            chats = chats,
+            folders = listOf(folder.toBackup())
+        )
+    }
+
+    private fun Folder.toBackup() =
+        BackupFolder(title = title, emoji = emoji, colorSeed = colorSeed, createdAt = createdAt, pinned = pinned)
 
     suspend fun buildChatBackup(chatId: Long): BackupPayload? {
         val chat = chatDao.getChat(chatId) ?: return null
-        return BackupPayload(exportedAt = System.currentTimeMillis(), chats = listOf(buildBackupChatTree(chat)))
+        val folderTitles = chat.folderId?.let { folderDao.getFolder(it) }?.let { mapOf(it.id to it.title) }.orEmpty()
+        return BackupPayload(
+            exportedAt = System.currentTimeMillis(),
+            chats = listOf(buildBackupChatTree(chat, folderTitles))
+        )
     }
 
-    private suspend fun buildBackupChatTree(chat: Chat): BackupChat {
+    private suspend fun buildBackupChatTree(chat: Chat, folderTitleById: Map<Long, String> = emptyMap()): BackupChat {
         val messages = messageDao.getMessages(chat.id).map { message ->
             val threadChat = chatDao.getThreadForMessage(message.id)
             BackupMessage(
@@ -126,7 +189,8 @@ class NotesRepository(
             type = chat.type,
             archived = chat.archived,
             tags = tags,
-            tableColumns = tableColumns
+            tableColumns = tableColumns,
+            folder = chat.folderId?.let { folderTitleById[it] }
         )
     }
 
@@ -140,7 +204,11 @@ class NotesRepository(
             if (wipeExisting) {
                 tagDao.clearAllCrossRefs()
                 chatDao.deleteAllChats()
+                folderDao.deleteAllFolders()
             }
+            val folderIdByTitle = folderDao.getAllFolders()
+                .associateTo(mutableMapOf()) { folderKey(it.title) to it.id }
+            payload.folders.forEach { resolveFolderId(it.title, it, folderIdByTitle) }
             val tagIdByName = tagDao.getAllTags().associateTo(mutableMapOf()) { it.name to it.id }
             val existingKeys = if (wipeExisting) {
                 mutableSetOf()
@@ -154,13 +222,44 @@ class NotesRepository(
                 if (key in existingKeys) {
                     skipped++
                 } else {
-                    insertBackupChatTree(backupChat, parentChatId = null, parentMessageId = null, tagIdByName)
+                    val folderId = backupChat.folder?.takeIf { it.isNotBlank() }?.let { title ->
+                        resolveFolderId(title, payload.folders.firstOrNull { folderKey(it.title) == folderKey(title) }, folderIdByTitle)
+                    }
+                    insertBackupChatTree(
+                        backupChat,
+                        parentChatId = null,
+                        parentMessageId = null,
+                        tagIdByName,
+                        folderId = folderId
+                    )
                     existingKeys += key
                     imported++
                 }
             }
             RestoreResult(imported, skipped)
         }
+    }
+
+    private fun folderKey(title: String): String = title.trim().lowercase()
+
+    /** Finds the folder with this title or creates it (from [source] when the backup describes it). */
+    private suspend fun resolveFolderId(
+        title: String,
+        source: BackupFolder?,
+        folderIdByTitle: MutableMap<String, Long>
+    ): Long {
+        folderIdByTitle[folderKey(title)]?.let { return it }
+        val id = folderDao.insert(
+            Folder(
+                title = title.trim(),
+                emoji = source?.emoji ?: FOLDER_EMOJI,
+                colorSeed = source?.colorSeed ?: 0,
+                createdAt = source?.createdAt ?: System.currentTimeMillis(),
+                pinned = source?.pinned ?: false
+            )
+        )
+        folderIdByTitle[folderKey(title)] = id
+        return id
     }
 
     private fun duplicateKey(title: String, type: String): String = "$type::${title.trim().lowercase()}"
@@ -176,7 +275,8 @@ class NotesRepository(
         backupChat: BackupChat,
         parentChatId: Long?,
         parentMessageId: Long?,
-        tagIdByName: MutableMap<String, Long>
+        tagIdByName: MutableMap<String, Long>,
+        folderId: Long? = null
     ) {
         val chatId = chatDao.insert(
             Chat(
@@ -188,7 +288,8 @@ class NotesRepository(
                 parentChatId = parentChatId,
                 parentMessageId = parentMessageId,
                 type = backupChat.type,
-                archived = backupChat.archived
+                archived = backupChat.archived,
+                folderId = folderId
             )
         )
         if (backupChat.tags.isNotEmpty()) {
@@ -252,7 +353,8 @@ class NotesRepository(
         emoji: String,
         colorSeed: Int,
         type: String = ChatType.NOTE,
-        columns: List<TableColumnSpec> = emptyList()
+        columns: List<TableColumnSpec> = emptyList(),
+        folderId: Long? = null
     ): Long {
         return appDatabase.withTransaction {
             val chatId = chatDao.insert(
@@ -261,7 +363,8 @@ class NotesRepository(
                     emoji = emoji,
                     colorSeed = colorSeed,
                     createdAt = System.currentTimeMillis(),
-                    type = type
+                    type = type,
+                    folderId = folderId
                 )
             )
             if (columns.isNotEmpty()) {

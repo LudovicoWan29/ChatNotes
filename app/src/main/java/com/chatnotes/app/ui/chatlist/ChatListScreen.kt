@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
@@ -36,13 +38,13 @@ import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.data.ChatType
+import com.chatnotes.app.data.FolderListItem
 import com.chatnotes.app.data.MAX_TAGS_PER_CHAT
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.export.ExportFormat
@@ -80,6 +83,7 @@ import com.chatnotes.app.ui.components.AppDropdownMenu
 import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.ExportAction
 import com.chatnotes.app.ui.components.ExportBottomSheet
+import com.chatnotes.app.ui.components.FolderAvatar
 import com.chatnotes.app.ui.components.NewChatDialog
 import com.chatnotes.app.ui.components.TagChip
 import com.chatnotes.app.ui.components.TagsDropdownButton
@@ -97,6 +101,8 @@ import com.chatnotes.app.util.DateTimeUtils
 fun ChatListScreen(
     viewModel: ChatListViewModel,
     onOpenChat: (Long) -> Unit,
+    onOpenFolder: (Long) -> Unit = {},
+    onGoHome: () -> Unit = {},
     onOpenAbout: () -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -105,11 +111,19 @@ fun ChatListScreen(
     onOpenArchived: (String?) -> Unit = {}
 ) {
     val chatList by viewModel.chatList.collectAsState()
+    val folders by viewModel.folders.collectAsState()
+    val showFolders by viewModel.showFolders.collectAsState()
+    val currentFolder by viewModel.currentFolder.collectAsState()
+    val allFolders by viewModel.allFolders.collectAsState()
     val archivedCount by viewModel.archivedCount.collectAsState()
     val selectedTypeFilter by viewModel.selectedTypeFilter.collectAsState()
     val tags by viewModel.tags.collectAsState()
     val chatTags by viewModel.chatTags.collectAsState()
     var showNewChatDialog by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var renameFolderTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var deleteFolderTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var moveTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var renameTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var topMenuExpanded by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
@@ -122,7 +136,8 @@ fun ChatListScreen(
     var newChatMenuExpanded by remember { mutableStateOf(false) }
     var pendingNewChatType by remember { mutableStateOf(ChatType.NOTE) }
     val context = LocalContext.current
-    val isHome = !archived
+    val inFolder = viewModel.folderId != null
+    val isHome = !archived && !inFolder
 
     LaunchedEffect(Unit) {
         viewModel.setSearchQuery("")
@@ -170,6 +185,7 @@ fun ChatListScreen(
                 title = {
                     Text(
                         text = when {
+                            inFolder -> currentFolder?.title ?: ""
                             !archived -> "Chat Notes"
                             selectedTypeFilter == ChatType.NOTE -> "Archived Notes"
                             selectedTypeFilter == ChatType.CHECKLIST -> "Archived Checklists"
@@ -193,6 +209,34 @@ fun ChatListScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
+                    if (inFolder) {
+                        IconButton(onClick = { topMenuExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Folder options")
+                        }
+                        AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Rename folder", color = MaterialTheme.chatColors.primaryText) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    currentFolder?.let { renameFolderTarget = it.id to it.title }
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Export folder", color = MaterialTheme.chatColors.primaryText) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    viewModel.exportFolderAsJson(viewModel.folderId!!)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete folder", color = MaterialTheme.chatColors.primaryText) },
+                                onClick = {
+                                    topMenuExpanded = false
+                                    currentFolder?.let { deleteFolderTarget = it.id to it.title }
+                                }
+                            )
+                        }
+                    }
                     if (isHome) {
                         IconButton(onClick = onToggleTheme) {
                             Icon(
@@ -225,7 +269,7 @@ fun ChatListScreen(
             if (!archived) {
                 Box {
                     FloatingActionButton(
-                        onClick = { newChatMenuExpanded = true },
+                        onClick = { if (showFolders) showNewFolderDialog = true else newChatMenuExpanded = true },
                         containerColor = MaterialTheme.chatColors.primary,
                         contentColor = Color.White
                     ) {
@@ -266,7 +310,7 @@ fun ChatListScreen(
             }
         },
         bottomBar = {
-            if (isHome) {
+            if (!archived) {
                 Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
                     Row(
                         modifier = Modifier
@@ -276,17 +320,11 @@ fun ChatListScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = {
-                                viewModel.setTypeFilter(
-                                    if (selectedTypeFilter == ChatType.NOTE) null else ChatType.NOTE
-                                )
-                            }
-                        ) {
+                        IconButton(onClick = { if (inFolder) onGoHome() else viewModel.setShowFolders(!showFolders) }) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Chat,
-                                contentDescription = "Notes",
-                                tint = if (selectedTypeFilter == ChatType.NOTE) {
+                                imageVector = if (inFolder) Icons.Filled.Home else Icons.Filled.Folder,
+                                contentDescription = if (inFolder) "Home" else "Folders",
+                                tint = if (showFolders) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
                                     MaterialTheme.chatColors.primary
@@ -295,15 +333,28 @@ fun ChatListScreen(
                         }
                         IconButton(
                             onClick = {
-                                viewModel.setTypeFilter(
-                                    if (selectedTypeFilter == ChatType.CHECKLIST) null else ChatType.CHECKLIST
-                                )
+                                viewModel.onTypeTabClicked(ChatType.NOTE)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = "Notes",
+                                tint = if (selectedTypeFilter == ChatType.NOTE && !showFolders) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.chatColors.primary
+                                }
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                viewModel.onTypeTabClicked(ChatType.CHECKLIST)
                             }
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.CheckBox,
                                 contentDescription = "Checklists",
-                                tint = if (selectedTypeFilter == ChatType.CHECKLIST) {
+                                tint = if (selectedTypeFilter == ChatType.CHECKLIST && !showFolders) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
                                     MaterialTheme.chatColors.primary
@@ -313,28 +364,19 @@ fun ChatListScreen(
                         if (ChatType.TABLES_ENABLED) {
                             IconButton(
                                 onClick = {
-                                    viewModel.setTypeFilter(
-                                        if (selectedTypeFilter == ChatType.TABLE) null else ChatType.TABLE
-                                    )
+                                    viewModel.onTypeTabClicked(ChatType.TABLE)
                                 }
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.TableChart,
                                     contentDescription = "Tables",
-                                    tint = if (selectedTypeFilter == ChatType.TABLE) {
+                                    tint = if (selectedTypeFilter == ChatType.TABLE && !showFolders) {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     } else {
                                         MaterialTheme.chatColors.primary
                                     }
                                 )
                             }
-                        }
-                        IconButton(onClick = {}) {
-                            Icon(
-                                imageVector = Icons.Filled.Settings,
-                                contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
                         }
                     }
                 }
@@ -394,7 +436,20 @@ fun ChatListScreen(
             }
 
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                if (chatList.isEmpty()) {
+                if (folders.isNotEmpty()) {
+                    items(folders, key = { "folder_${it.id}" }) { folder ->
+                        FolderRow(
+                            item = folder,
+                            onClick = { onOpenFolder(folder.id) },
+                            onTogglePin = { viewModel.toggleFolderPinned(folder) },
+                            onRename = { renameFolderTarget = folder.id to folder.title },
+                            onExport = { viewModel.exportFolderAsJson(folder.id) },
+                            onDelete = { deleteFolderTarget = folder.id to folder.title }
+                        )
+                    }
+                }
+
+                if (chatList.isEmpty() && folders.isEmpty()) {
                     item {
                         Box(
                             modifier = Modifier.fillParentMaxWidth().padding(vertical = 32.dp),
@@ -404,6 +459,8 @@ fun ChatListScreen(
                                 text = when {
                                     searchText.isNotBlank() -> "No chats match \"$searchText\"."
                                     archived -> "No archived chats."
+                                    showFolders -> "No folders yet.\nTap + to create one."
+                                    inFolder -> "This folder is empty.\nTap + to add a note."
                                     selectedTypeFilter == ChatType.NOTE -> "No notes yet."
                                     selectedTypeFilter == ChatType.CHECKLIST -> "No checklists yet."
                                     selectedTypeFilter == ChatType.TABLE -> "No tables yet."
@@ -424,13 +481,14 @@ fun ChatListScreen(
                             onRename = { renameTarget = item },
                             onExport = { exportTarget = item },
                             onManageTags = { tagPickerTarget = item },
+                            onMoveToFolder = { moveTarget = item },
                             onToggleArchive = { viewModel.setArchived(item, !archived) },
                             onDelete = { deleteTarget = item }
                         )
                     }
                 }
 
-                if (isHome && archivedCount > 0) {
+                if (isHome && !showFolders && archivedCount > 0) {
                     item { ArchivedRow(onClick = { onOpenArchived(selectedTypeFilter) }) }
                 }
             }
@@ -565,6 +623,99 @@ fun ChatListScreen(
         )
     }
 
+    if (showNewFolderDialog) {
+        TextInputDialog(
+            title = "New folder",
+            initialValue = "",
+            confirmLabel = "Create",
+            onDismiss = { showNewFolderDialog = false },
+            onConfirm = { name ->
+                viewModel.createFolder(name)
+                showNewFolderDialog = false
+            }
+        )
+    }
+
+    renameFolderTarget?.let { (folderId, title) ->
+        TextInputDialog(
+            title = "Rename folder",
+            initialValue = title,
+            confirmLabel = "Rename",
+            onDismiss = { renameFolderTarget = null },
+            onConfirm = { newTitle ->
+                viewModel.renameFolder(folderId, newTitle)
+                renameFolderTarget = null
+            }
+        )
+    }
+
+    deleteFolderTarget?.let { (folderId, title) ->
+        AlertDialog(
+            onDismissRequest = { deleteFolderTarget = null },
+            title = { Text("Delete folder?") },
+            text = { Text("What should happen to the notes inside \"$title\"?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteFolderTarget = null
+                    viewModel.deleteFolder(folderId, deleteNotes = false) { if (inFolder) onBack() }
+                }) { Text("Keep notes") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { deleteFolderTarget = null }) { Text("Cancel") }
+                    TextButton(onClick = {
+                        deleteFolderTarget = null
+                        viewModel.deleteFolder(folderId, deleteNotes = true) { if (inFolder) onBack() }
+                    }) { Text("Delete all") }
+                }
+            }
+        )
+    }
+
+    moveTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { moveTarget = null },
+            title = { Text("Move to folder", color = MaterialTheme.chatColors.primaryText) },
+            text = {
+                Column {
+                    val options = listOf<Pair<Long?, String>>(null to "No folder") +
+                        allFolders.map { it.id to it.title }
+                    options.forEach { (folderId, name) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.moveChatToFolder(item.id, folderId)
+                                    moveTarget = null
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = item.folderId == folderId, onClick = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = name,
+                                color = MaterialTheme.chatColors.primaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (allFolders.isEmpty()) {
+                        Text(
+                            text = "Create a folder from the + button first.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.chatColors.secondaryText,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { moveTarget = null }) { Text("Cancel") } }
+        )
+    }
+
     renameTarget?.let { item ->
         TextInputDialog(
             title = "Rename note",
@@ -666,6 +817,7 @@ private fun ChatRow(
     onRename: () -> Unit,
     onExport: () -> Unit,
     onManageTags: () -> Unit,
+    onMoveToFolder: () -> Unit,
     onToggleArchive: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -723,11 +875,78 @@ private fun ChatRow(
             )
             DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onRename() })
             DropdownMenuItem(text = { Text("Tags", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onManageTags() })
+            DropdownMenuItem(text = { Text("Move to folder", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onMoveToFolder() })
             DropdownMenuItem(text = { Text("Export", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onExport() })
             DropdownMenuItem(
                 text = { Text(if (archived) "Unarchive" else "Archive", color = MaterialTheme.chatColors.primaryText) },
                 onClick = { menuExpanded = false; onToggleArchive() }
             )
+            DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onDelete() })
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderRow(
+    item: FolderListItem,
+    onClick: () -> Unit,
+    onTogglePin: () -> Unit,
+    onRename: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FolderAvatar()
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (item.noteCount == 1) "1 note" else "${item.noteCount} notes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.chatColors.secondaryText,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                if (item.pinned) {
+                    Icon(
+                        imageVector = Icons.Filled.PushPin,
+                        contentDescription = "Pinned",
+                        tint = MaterialTheme.chatColors.secondaryText,
+                        modifier = Modifier.width(16.dp)
+                    )
+                }
+                Text(
+                    text = DateTimeUtils.formatListTimestamp(item.lastActivityAt ?: item.createdAt),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.chatColors.secondaryText
+                )
+            }
+        }
+
+        AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(
+                text = { Text(if (item.pinned) "Unpin" else "Pin", color = MaterialTheme.chatColors.primaryText) },
+                onClick = { menuExpanded = false; onTogglePin() }
+            )
+            DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onRename() })
+            DropdownMenuItem(text = { Text("Export", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onExport() })
             DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onDelete() })
         }
     }

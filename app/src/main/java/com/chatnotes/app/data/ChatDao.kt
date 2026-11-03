@@ -26,6 +26,7 @@ interface ChatDao {
             c.colorSeed AS colorSeed,
             c.pinned AS pinned,
             c.createdAt AS createdAt,
+            c.folderId AS folderId,
             lastActivity.lastActivityAt AS lastActivityAt
         FROM chats c
         LEFT JOIN (
@@ -44,10 +45,20 @@ interface ChatDao {
           )
           AND c.archived = :archived
           AND (:type IS NULL OR c.type = :type)
+          AND (
+              :archived = 1
+              OR (:folderId IS NOT NULL AND c.folderId = :folderId)
+              OR (:folderId IS NULL AND (c.folderId IS NULL OR :query <> ''))
+          )
         ORDER BY c.pinned DESC, COALESCE(lastActivity.lastActivityAt, c.createdAt) DESC
         """
     )
-    fun observeChatList(query: String, archived: Boolean = false, type: String? = null): Flow<List<ChatListItem>>
+    fun observeChatList(
+        query: String,
+        archived: Boolean = false,
+        type: String? = null,
+        folderId: Long? = null
+    ): Flow<List<ChatListItem>>
 
     @Query("SELECT COUNT(*) FROM chats WHERE archived = 1 AND parentMessageId IS NULL AND (:type IS NULL OR type = :type)")
     fun observeArchivedCount(type: String? = null): Flow<Int>

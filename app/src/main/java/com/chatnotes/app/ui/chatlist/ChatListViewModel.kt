@@ -7,6 +7,9 @@ import com.chatnotes.app.backup.BackupPayload
 import com.chatnotes.app.backup.MarkdownImporter
 import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.data.ChatType
+import com.chatnotes.app.data.FOLDER_EMOJI
+import com.chatnotes.app.data.Folder
+import com.chatnotes.app.data.FolderListItem
 import com.chatnotes.app.data.Tag
 import com.chatnotes.app.data.TableColumnSpec
 import com.chatnotes.app.export.ExportFormat
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -36,18 +40,43 @@ private fun randomAvatarColorIndex(): Int = Random.nextInt(AvatarPalette.size)
 class ChatListViewModel(
     private val repository: NotesRepository,
     private val archived: Boolean = false,
-    initialTypeFilter: String? = null
+    initialTypeFilter: String? = null,
+    /** Null = the root list (folders + notes outside any folder); otherwise the contents of that folder. */
+    val folderId: Long? = null
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
     private val typeFilter = MutableStateFlow(initialTypeFilter)
 
+    /** Root screen only: the Folders tab lists folders instead of notes. */
+    private val _showFolders = MutableStateFlow(false)
+    val showFolders: StateFlow<Boolean> = _showFolders
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    val chatList: StateFlow<List<ChatListItem>> = combine(searchQuery, typeFilter) { query, type -> query to type }
-        .flatMapLatest { (query, type) -> repository.observeChatList(query, archived, type) }
+    val chatList: StateFlow<List<ChatListItem>> = combine(searchQuery, typeFilter, _showFolders) { query, type, folders -> Triple(query, type, folders) }
+        .flatMapLatest { (query, type, folders) ->
+            if (folders) flowOf(emptyList()) else repository.observeChatList(query, archived, type, folderId)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val selectedTypeFilter: StateFlow<String?> = typeFilter
+
+    /** Folders are only listed on the root screen's Folders tab. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val folders: StateFlow<List<FolderListItem>> = if (folderId == null && !archived) {
+        combine(searchQuery, _showFolders) { query, show -> query to show }
+            .flatMapLatest { (query, show) -> if (show) repository.observeFolderList(query) else flowOf(emptyList()) }
+    } else {
+        flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** The folder being viewed (null on the root and archived screens). */
+    val currentFolder: StateFlow<Folder?> = (folderId?.let { repository.observeFolder(it) } ?: flowOf(null))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Every folder, for the "move to folder" picker. */
+    val allFolders: StateFlow<List<Folder>> = repository.observeFolders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val archivedCount: StateFlow<Int> = typeFilter
@@ -60,6 +89,20 @@ class ChatListViewModel(
 
     fun setTypeFilter(type: String?) {
         typeFilter.value = type
+    }
+
+    fun setShowFolders(show: Boolean) {
+        _showFolders.value = show
+    }
+
+    /** Leaves the Folders tab for [type]; on a type tab, tapping the active type clears the filter. */
+    fun onTypeTabClicked(type: String) {
+        if (_showFolders.value) {
+            _showFolders.value = false
+            typeFilter.value = type
+        } else {
+            typeFilter.value = if (typeFilter.value == type) null else type
+        }
     }
 
     val tags: StateFlow<List<Tag>> = repository.observeTags()
@@ -94,9 +137,36 @@ class ChatListViewModel(
     ) {
         val trimmed = title.trim().ifBlank { "New chat" }
         viewModelScope.launch {
-            val id = repository.createChat(trimmed, emoji, randomAvatarColorIndex(), type, columns)
+            val id = repository.createChat(trimmed, emoji, randomAvatarColorIndex(), type, columns, folderId)
             onCreated(id)
         }
+    }
+
+    fun createFolder(title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch { repository.createFolder(trimmed, FOLDER_EMOJI, randomAvatarColorIndex()) }
+    }
+
+    fun renameFolder(folderId: Long, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch { repository.renameFolder(folderId, trimmed) }
+    }
+
+    fun toggleFolderPinned(item: FolderListItem) {
+        viewModelScope.launch { repository.setFolderPinned(item.id, !item.pinned) }
+    }
+
+    fun deleteFolder(folderId: Long, deleteNotes: Boolean, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.deleteFolder(folderId, deleteNotes)
+            onDone()
+        }
+    }
+
+    fun moveChatToFolder(chatId: Long, folderId: Long?) {
+        viewModelScope.launch { repository.moveChatToFolder(chatId, folderId) }
     }
 
     fun renameChat(chatId: Long, title: String) {
@@ -192,6 +262,20 @@ class ChatListViewModel(
             } catch (e: Exception) {
                 onResult(false, 0, 0)
             }
+        }
+    }
+
+    fun exportFolderAsJson(folderId: Long) {
+        viewModelScope.launch {
+            val payload = repository.buildFolderBackup(folderId) ?: return@launch
+            val title = payload.folders.first().title
+            exportChannel.send(
+                ExportRequest(
+                    fileName = suggestedFileName(title, "json"),
+                    content = BackupJson.encodeToString(payload),
+                    mimeType = "application/json"
+                )
+            )
         }
     }
 

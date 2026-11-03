@@ -9,11 +9,12 @@ import com.chatnotes.app.ui.chatlist.ChatListViewModel
 class ChatListViewModelFactory(
     private val repository: NotesRepository,
     private val archived: Boolean = false,
-    private val initialTypeFilter: String? = null
+    private val initialTypeFilter: String? = null,
+    private val folderId: Long? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        return ChatListViewModel(repository, archived, initialTypeFilter) as T
+        return ChatListViewModel(repository, archived, initialTypeFilter, folderId) as T
     }
 }
 

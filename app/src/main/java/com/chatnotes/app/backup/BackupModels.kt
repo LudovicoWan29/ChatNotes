@@ -16,7 +16,9 @@ import kotlinx.serialization.json.Json
 data class BackupPayload(
     val version: Int = 1,
     val exportedAt: Long,
-    val chats: List<BackupChat>
+    val chats: List<BackupChat>,
+    /** Listed separately so empty folders (and folder pin/creation data) survive a round trip. */
+    val folders: List<BackupFolder> = emptyList()
 )
 
 @Serializable
@@ -30,7 +32,18 @@ data class BackupChat(
     val type: String = "NOTE",
     val archived: Boolean = false,
     val tags: List<BackupTag> = emptyList(),
-    val tableColumns: List<BackupTableColumn> = emptyList()
+    val tableColumns: List<BackupTableColumn> = emptyList(),
+    /** Title of the folder this (top-level) chat lives in; folders are matched by title on restore. */
+    val folder: String? = null
+)
+
+@Serializable
+data class BackupFolder(
+    val title: String,
+    val emoji: String,
+    val colorSeed: Int,
+    val createdAt: Long,
+    val pinned: Boolean = false
 )
 
 @Serializable
