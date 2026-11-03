@@ -95,14 +95,10 @@ class ChatListViewModel(
         _showFolders.value = show
     }
 
-    /** Leaves the Folders tab for [type]; on a type tab, tapping the active type clears the filter. */
+    /** The type tabs are mutually exclusive: one is always selected, and tapping the active one does nothing. */
     fun onTypeTabClicked(type: String) {
-        if (_showFolders.value) {
-            _showFolders.value = false
-            typeFilter.value = type
-        } else {
-            typeFilter.value = if (typeFilter.value == type) null else type
-        }
+        _showFolders.value = false
+        typeFilter.value = type
     }
 
     val tags: StateFlow<List<Tag>> = repository.observeTags()

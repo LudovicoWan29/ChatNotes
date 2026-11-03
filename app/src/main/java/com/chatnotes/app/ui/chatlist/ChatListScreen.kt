@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Description
@@ -102,7 +101,6 @@ fun ChatListScreen(
     viewModel: ChatListViewModel,
     onOpenChat: (Long) -> Unit,
     onOpenFolder: (Long) -> Unit = {},
-    onGoHome: () -> Unit = {},
     onOpenAbout: () -> Unit,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -320,16 +318,18 @@ fun ChatListScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { if (inFolder) onGoHome() else viewModel.setShowFolders(!showFolders) }) {
-                            Icon(
-                                imageVector = if (inFolder) Icons.Filled.Home else Icons.Filled.Folder,
-                                contentDescription = if (inFolder) "Home" else "Folders",
-                                tint = if (showFolders) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.chatColors.primary
-                                }
-                            )
+                        if (!inFolder) {
+                            IconButton(onClick = { viewModel.setShowFolders(!showFolders) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Folder,
+                                    contentDescription = "Folders",
+                                    tint = if (showFolders) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.chatColors.primary
+                                    }
+                                )
+                            }
                         }
                         IconButton(
                             onClick = {

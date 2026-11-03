@@ -76,7 +76,7 @@ fun ChatNotesNavHost(
         ) { backStackEntry ->
             val folderId = backStackEntry.arguments?.getLong("folderId") ?: return@composable
             val viewModel: ChatListViewModel = viewModel(
-                factory = ChatListViewModelFactory(repository, folderId = folderId),
+                factory = ChatListViewModelFactory(repository, initialTypeFilter = ChatType.NOTE, folderId = folderId),
                 key = "folder_$folderId"
             )
             ChatListScreen(
@@ -85,8 +85,7 @@ fun ChatNotesNavHost(
                 onOpenAbout = {},
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
-                onBack = { navController.popBackStack() },
-                onGoHome = { navController.popBackStack(Routes.CHAT_LIST, inclusive = false) }
+                onBack = { navController.popBackStack() }
             )
         }
         composable(
