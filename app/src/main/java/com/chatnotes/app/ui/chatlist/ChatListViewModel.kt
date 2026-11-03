@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chatnotes.app.backup.BackupJson
 import com.chatnotes.app.backup.BackupPayload
+import com.chatnotes.app.backup.MarkdownImporter
 import com.chatnotes.app.data.ChatListItem
 import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.Tag
@@ -151,6 +152,46 @@ class ChatListViewModel(
         viewModelScope.launch {
             val chatExport = repository.buildChatExport(chatId) ?: return@launch
             shareChannel.send(ExportFormat.MARKDOWN.exporter.exportChat(chatExport))
+        }
+    }
+
+    fun exportChatAsJson(chatId: Long) {
+        viewModelScope.launch {
+            val payload = repository.buildChatBackup(chatId) ?: return@launch
+            val title = payload.chats.first().title
+            exportChannel.send(
+                ExportRequest(
+                    fileName = suggestedFileName(title, "json"),
+                    content = BackupJson.encodeToString(payload),
+                    mimeType = "application/json"
+                )
+            )
+        }
+    }
+
+    /** Imports a single chat from a JSON export or a Markdown file, merging into the existing chats. */
+    fun importChatFile(
+        content: String,
+        onResult: (success: Boolean, imported: Int, skipped: Int) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val payload = if (content.trimStart().startsWith("{")) {
+                    BackupJson.decodeFromString<BackupPayload>(content)
+                } else {
+                    val chat = MarkdownImporter.parse(
+                        markdown = content,
+                        fallbackTitle = "Imported note",
+                        colorSeed = randomAvatarColorIndex(),
+                        now = System.currentTimeMillis()
+                    ) ?: error("No messages found")
+                    BackupPayload(exportedAt = System.currentTimeMillis(), chats = listOf(chat))
+                }
+                val result = repository.restoreBackup(payload, wipeExisting = false)
+                onResult(true, result.imported, result.skipped)
+            } catch (e: Exception) {
+                onResult(false, 0, 0)
+            }
         }
     }
 

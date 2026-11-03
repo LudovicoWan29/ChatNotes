@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Share
@@ -489,6 +490,12 @@ fun ChatScreen(
                 )
             } else {
                 listOf(
+                    ExportAction(
+                        icon = Icons.Filled.Backup,
+                        title = "Export for Chat Notes",
+                        subtitle = "Re-importable, keeps tags and threads",
+                        onClick = { viewModel.exportChatAsJson() }
+                    ),
                     ExportAction(
                         icon = Icons.Filled.Description,
                         title = "Export as MD",

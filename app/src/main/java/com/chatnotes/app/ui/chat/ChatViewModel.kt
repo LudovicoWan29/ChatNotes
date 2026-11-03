@@ -2,6 +2,7 @@ package com.chatnotes.app.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chatnotes.app.backup.BackupJson
 import com.chatnotes.app.data.Chat
 import com.chatnotes.app.data.ChatType
 import com.chatnotes.app.data.Message
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -132,6 +134,20 @@ class ChatViewModel(
                     fileName = exporter.suggestedFileName(chatExport.chat.title),
                     content = exporter.exportChat(chatExport),
                     mimeType = exporter.mimeType
+                )
+            )
+        }
+    }
+
+    fun exportChatAsJson() {
+        viewModelScope.launch {
+            val payload = repository.buildChatBackup(chatId) ?: return@launch
+            val title = payload.chats.first().title
+            exportChannel.send(
+                ExportRequest(
+                    fileName = suggestedFileName(title, "json"),
+                    content = BackupJson.encodeToString(payload),
+                    mimeType = "application/json"
                 )
             )
         }

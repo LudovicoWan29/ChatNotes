@@ -85,6 +85,7 @@ import com.chatnotes.app.ui.components.TagChip
 import com.chatnotes.app.ui.components.TagsDropdownButton
 import com.chatnotes.app.ui.components.TextInputDialog
 import com.chatnotes.app.ui.rememberBackupRestoreLauncher
+import com.chatnotes.app.ui.rememberChatImportLauncher
 import com.chatnotes.app.ui.rememberFileExportLauncher
 import com.chatnotes.app.ui.rememberMarkdownFolderExportLauncher
 import com.chatnotes.app.ui.rememberShareTextLauncher
@@ -142,14 +143,24 @@ fun ChatListScreen(
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     val restoreLauncher = rememberBackupRestoreLauncher { json -> pendingRestoreJson = json }
 
+    fun showImportResult(success: Boolean, imported: Int, skipped: Int, failureMessage: String) {
+        val message = when {
+            !success -> failureMessage
+            skipped > 0 -> "Imported $imported chat${if (imported == 1) "" else "s"}, skipped $skipped duplicate${if (skipped == 1) "" else "s"}"
+            else -> "Imported $imported chat${if (imported == 1) "" else "s"}"
+        }
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+    }
+
     fun runRestore(json: String, wipeExisting: Boolean) {
         viewModel.restoreBackup(json, wipeExisting) { success, imported, skipped ->
-            val message = when {
-                !success -> "Couldn't read that backup file"
-                skipped > 0 -> "Imported $imported chat${if (imported == 1) "" else "s"}, skipped $skipped duplicate${if (skipped == 1) "" else "s"}"
-                else -> "Imported $imported chat${if (imported == 1) "" else "s"}"
-            }
-            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            showImportResult(success, imported, skipped, "Couldn't read that backup file")
+        }
+    }
+
+    val importChatLauncher = rememberChatImportLauncher { content ->
+        viewModel.importChatFile(content) { success, imported, skipped ->
+            showImportResult(success, imported, skipped, "Couldn't read that file")
         }
     }
 
@@ -239,15 +250,17 @@ fun ChatListScreen(
                                 showNewChatDialog = true
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Table", color = MaterialTheme.chatColors.primaryText) },
-                            leadingIcon = { Icon(Icons.Filled.TableChart, contentDescription = null) },
-                            onClick = {
-                                newChatMenuExpanded = false
-                                pendingNewChatType = ChatType.TABLE
-                                showNewChatDialog = true
-                            }
-                        )
+                        if (ChatType.TABLES_ENABLED) {
+                            DropdownMenuItem(
+                                text = { Text("Table", color = MaterialTheme.chatColors.primaryText) },
+                                leadingIcon = { Icon(Icons.Filled.TableChart, contentDescription = null) },
+                                onClick = {
+                                    newChatMenuExpanded = false
+                                    pendingNewChatType = ChatType.TABLE
+                                    showNewChatDialog = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -297,22 +310,24 @@ fun ChatListScreen(
                                 }
                             )
                         }
-                        IconButton(
-                            onClick = {
-                                viewModel.setTypeFilter(
-                                    if (selectedTypeFilter == ChatType.TABLE) null else ChatType.TABLE
+                        if (ChatType.TABLES_ENABLED) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.setTypeFilter(
+                                        if (selectedTypeFilter == ChatType.TABLE) null else ChatType.TABLE
+                                    )
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.TableChart,
+                                    contentDescription = "Tables",
+                                    tint = if (selectedTypeFilter == ChatType.TABLE) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.chatColors.primary
+                                    }
                                 )
                             }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.TableChart,
-                                contentDescription = "Tables",
-                                tint = if (selectedTypeFilter == ChatType.TABLE) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.chatColors.primary
-                                }
-                            )
                         }
                         IconButton(onClick = {}) {
                             Icon(
@@ -450,6 +465,12 @@ fun ChatListScreen(
             subtitle = item.title,
             actions = listOf(
                 ExportAction(
+                    icon = Icons.Filled.Backup,
+                    title = "Export for Chat Notes",
+                    subtitle = "Re-importable, keeps tags and threads",
+                    onClick = { viewModel.exportChatAsJson(item.id) }
+                ),
+                ExportAction(
                     icon = Icons.Filled.Description,
                     title = "Export as MD",
                     subtitle = "Markdown document",
@@ -488,6 +509,12 @@ fun ChatListScreen(
                     title = "Import from Backup",
                     subtitle = "Add notes from a backup file",
                     onClick = { restoreLauncher() }
+                ),
+                ExportAction(
+                    icon = Icons.Filled.Description,
+                    title = "Import a chat",
+                    subtitle = "Add one note from a JSON or Markdown file",
+                    onClick = { importChatLauncher() }
                 )
             ),
             onDismiss = { showBackupSheet = false }

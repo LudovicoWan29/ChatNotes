@@ -97,6 +97,11 @@ class NotesRepository(
         return BackupPayload(exportedAt = System.currentTimeMillis(), chats = chats)
     }
 
+    suspend fun buildChatBackup(chatId: Long): BackupPayload? {
+        val chat = chatDao.getChat(chatId) ?: return null
+        return BackupPayload(exportedAt = System.currentTimeMillis(), chats = listOf(buildBackupChatTree(chat)))
+    }
+
     private suspend fun buildBackupChatTree(chat: Chat): BackupChat {
         val messages = messageDao.getMessages(chat.id).map { message ->
             val threadChat = chatDao.getThreadForMessage(message.id)
