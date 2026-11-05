@@ -84,8 +84,10 @@ class ChatViewModel(
         viewModelScope.launch { repository.deleteMessage(message) }
     }
 
-    fun toggleMessageChecked(message: Message) {
-        viewModelScope.launch { repository.setMessageChecked(message.id, !message.checked) }
+    fun toggleMessageChecked(message: Message, onBlocked: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (!repository.trySetMessageChecked(message.id, !message.checked)) onBlocked()
+        }
     }
 
     fun addTableRow(cells: List<String>) {

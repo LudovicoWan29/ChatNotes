@@ -1,5 +1,6 @@
 package com.chatnotes.app.ui.chat
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,6 +118,10 @@ fun ChatScreen(
     val chat by viewModel.chat.collectAsState()
     val messages by viewModel.messages.collectAsState()
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    fun notifyThreadIncomplete() {
+        Toast.makeText(context, "Check all the items in its thread first", Toast.LENGTH_SHORT).show()
+    }
     val threadReplyCounts by viewModel.threadReplyCounts.collectAsState()
     val originChatTitle by viewModel.originChatTitle.collectAsState()
 
@@ -135,8 +141,17 @@ fun ChatScreen(
     var isMoveMode by remember { mutableStateOf(false) }
     var workingMessages by remember { mutableStateOf<List<Message>>(emptyList()) }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    val chatType = chat?.type
+    LaunchedEffect(messages.size, chatType) {
+        // The chat loads separately from its messages; wait for it so a checklist isn't treated as a note.
+        if (messages.isEmpty() || chatType == null) return@LaunchedEffect
+        if (chatType == ChatType.CHECKLIST) {
+            // Unchecked items are listed first; stop at the last of them rather than the checked tail.
+            val lastUnchecked = messages.count { !it.checked } - 1
+            listState.animateScrollToItem(lastUnchecked.coerceAtLeast(0))
+        } else {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
     }
 
     val exportLauncher = rememberFileExportLauncher()
@@ -423,7 +438,7 @@ fun ChatScreen(
                                 modifier = Modifier.padding(vertical = 3.dp),
                                 hasThread = threadReplyCounts.containsKey(message.id),
                                 checklist = isChecklist,
-                                onToggleChecked = { viewModel.toggleMessageChecked(message) },
+                                onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
                                 onEdit = { editTarget = message },
                                 onDelete = { deleteMessageTarget = message },
                                 onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
@@ -450,7 +465,7 @@ fun ChatScreen(
                                 modifier = Modifier.padding(vertical = if (isChecklist) 0.dp else 2.dp),
                                 hasThread = threadReplyCounts.containsKey(message.id),
                                 checklist = isChecklist,
-                                onToggleChecked = { viewModel.toggleMessageChecked(message) },
+                                onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
                                 onEdit = { editTarget = message },
                                 onDelete = { deleteMessageTarget = message },
                                 onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },

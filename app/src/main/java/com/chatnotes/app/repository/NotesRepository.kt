@@ -443,6 +443,33 @@ class NotesRepository(
 
     suspend fun setMessageChecked(messageId: Long, checked: Boolean) = messageDao.setChecked(messageId, checked)
 
+    /**
+     * Checks or unchecks a checklist item. An item with a thread can only be checked once every
+     * item in that thread is checked (nested threads are covered by the same rule, one level at a
+     * time). Returns false when the change was refused.
+     */
+    suspend fun trySetMessageChecked(messageId: Long, checked: Boolean): Boolean {
+        if (checked) {
+            val thread = chatDao.getThreadForMessage(messageId)
+            if (thread != null && messageDao.getMessages(thread.id).any { !it.checked }) return false
+        }
+        appDatabase.withTransaction {
+            messageDao.setChecked(messageId, checked)
+            if (!checked) uncheckAncestors(messageId)
+        }
+        return true
+    }
+
+    /** Unchecking an item in a thread also unchecks the item that owns the thread, all the way up. */
+    private suspend fun uncheckAncestors(messageId: Long) {
+        var current = messageDao.getMessage(messageId)
+        while (current != null) {
+            val parentMessageId = chatDao.getChat(current.chatId)?.parentMessageId ?: return
+            messageDao.setChecked(parentMessageId, false)
+            current = messageDao.getMessage(parentMessageId)
+        }
+    }
+
     suspend fun clearMessages(chatId: Long) = messageDao.deleteAllForChat(chatId)
 
     suspend fun getMessage(messageId: Long): Message? = messageDao.getMessage(messageId)
