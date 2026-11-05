@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -183,21 +185,10 @@ fun NewChatDialog(
                                 )
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            IconButton(onClick = { columnTypes[index] = nextColumnType(columnTypes[index]) }) {
-                                Icon(
-                                    imageVector = when (columnTypes[index]) {
-                                        TableColumnType.DATE -> Icons.Filled.CalendarMonth
-                                        TableColumnType.STARS -> Icons.Filled.Star
-                                        else -> Icons.Filled.TextFields
-                                    },
-                                    contentDescription = "Column type: ${columnTypes[index].lowercase()}",
-                                    tint = if (columnTypes[index] == TableColumnType.TEXT) {
-                                        MaterialTheme.chatColors.secondaryText
-                                    } else {
-                                        MaterialTheme.chatColors.primary
-                                    }
-                                )
-                            }
+                            ColumnTypeDropdown(
+                                selected = columnTypes[index],
+                                onSelect = { columnTypes[index] = it }
+                            )
                         }
                     }
                 }
@@ -229,10 +220,56 @@ fun NewChatDialog(
     )
 }
 
-private fun nextColumnType(current: String): String = when (current) {
-    TableColumnType.TEXT -> TableColumnType.DATE
-    TableColumnType.DATE -> TableColumnType.STARS
-    else -> TableColumnType.TEXT
+private data class ColumnTypeOption(val type: String, val label: String, val icon: ImageVector)
+
+private val COLUMN_TYPE_OPTIONS = listOf(
+    ColumnTypeOption(TableColumnType.TEXT, "Text", Icons.Filled.TextFields),
+    ColumnTypeOption(TableColumnType.DATE, "Date", Icons.Filled.CalendarMonth),
+    ColumnTypeOption(TableColumnType.STARS, "Stars", Icons.Filled.Star)
+)
+
+/** A pill showing the column's value type with a drop-down arrow, opening a menu of the types. */
+@Composable
+private fun ColumnTypeDropdown(selected: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = COLUMN_TYPE_OPTIONS.firstOrNull { it.type == selected } ?: COLUMN_TYPE_OPTIONS.first()
+
+    Box {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable { expanded = true }
+                .padding(start = 10.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = current.icon,
+                contentDescription = null,
+                tint = MaterialTheme.chatColors.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(text = current.label, color = MaterialTheme.chatColors.primaryText)
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = "Column type: ${current.label}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        AppDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            COLUMN_TYPE_OPTIONS.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label, color = MaterialTheme.chatColors.primaryText) },
+                    leadingIcon = { Icon(option.icon, contentDescription = null) },
+                    onClick = {
+                        onSelect(option.type)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
 }
 
 @Composable
