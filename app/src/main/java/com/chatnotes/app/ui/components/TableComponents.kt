@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenuItem
@@ -32,21 +34,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chatnotes.app.data.TableColumn
 import com.chatnotes.app.data.TableColumnType
+import com.chatnotes.app.data.TableSort
 import com.chatnotes.app.data.starsText
 import com.chatnotes.app.ui.theme.chatColors
 
 /** A row of column name headers for a table-type chat, styled like the chat's own top bar. */
 @Composable
-fun TableHeaderRow(columns: List<TableColumn>, modifier: Modifier = Modifier) {
+fun TableHeaderRow(
+    columns: List<TableColumn>,
+    sort: TableSort?,
+    onSortClick: (columnIndex: Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.chatColors.bubbleOutgoing)
             .padding(horizontal = 8.dp, vertical = 10.dp)
     ) {
-        columns.forEach { column ->
+        columns.forEachIndexed { index, column ->
             Row(
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { onSortClick(index) }
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val headerIcon = when (column.columnType) {
@@ -68,8 +79,17 @@ fun TableHeaderRow(columns: List<TableColumn>, modifier: Modifier = Modifier) {
                     color = Color.White,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                if (sort?.columnIndex == index) {
+                    Icon(
+                        imageVector = if (sort.descending) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
+                        contentDescription = if (sort.descending) "Sorted descending" else "Sorted ascending",
+                        modifier = Modifier.padding(start = 4.dp).size(14.dp),
+                        tint = Color.White
+                    )
+                }
             }
         }
     }

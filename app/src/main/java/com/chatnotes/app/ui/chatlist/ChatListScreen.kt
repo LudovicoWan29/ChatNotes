@@ -319,7 +319,7 @@ fun ChatListScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (!inFolder) {
-                            IconButton(onClick = { viewModel.setShowFolders(!showFolders) }) {
+                            IconButton(onClick = { viewModel.setShowFolders(true) }) {
                                 Icon(
                                     imageVector = Icons.Filled.Folder,
                                     contentDescription = "Folders",

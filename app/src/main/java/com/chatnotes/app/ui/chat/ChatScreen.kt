@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -61,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -83,6 +85,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.core.view.ViewCompat
+import kotlinx.coroutines.flow.first
 import androidx.core.view.WindowInsetsCompat
 
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -98,6 +101,9 @@ import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.ExportAction
 import com.chatnotes.app.ui.components.ExportBottomSheet
 import com.chatnotes.app.ui.components.MessageBubble
+import com.chatnotes.app.data.TableSort
+import com.chatnotes.app.data.nextFor
+import com.chatnotes.app.data.sortedForTable
 import com.chatnotes.app.ui.components.TableDataRow
 import com.chatnotes.app.ui.components.TableHeaderRow
 import com.chatnotes.app.ui.components.TableRowDialog
@@ -380,7 +386,11 @@ fun ChatScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            TableHeaderRow(columns = tableColumns)
+                            TableHeaderRow(
+                                columns = tableColumns,
+                                sort = tableSort,
+                                onSortClick = { tableSort = tableSort.nextFor(it) }
+                            )
                             if (messages.isEmpty()) {
                                 Box(
                                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -397,7 +407,7 @@ fun ChatScreen(
                                     state = listState,
                                     modifier = Modifier.weight(1f).fillMaxWidth()
                                 ) {
-                                    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                                    itemsIndexed(sortedTableRows, key = { _, message -> message.id }) { index, message ->
                                         if (index > 0) HorizontalDivider()
                                         TableDataRow(
                                             cells = decodeTableRow(message.text),
