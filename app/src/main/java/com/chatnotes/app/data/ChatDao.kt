@@ -48,7 +48,13 @@ interface ChatDao {
           AND (
               :archived = 1
               OR (:folderId IS NOT NULL AND c.folderId = :folderId)
-              OR (:folderId IS NULL AND (c.folderId IS NULL OR :query <> ''))
+              OR (
+                  :folderId IS NULL AND (
+                      c.folderId IS NULL
+                      OR :query <> ''
+                      OR COALESCE((SELECT f.showInMainLists FROM folders f WHERE f.id = c.folderId), 1) = 1
+                  )
+              )
           )
         ORDER BY c.pinned DESC, COALESCE(lastActivity.lastActivityAt, c.createdAt) DESC
         """

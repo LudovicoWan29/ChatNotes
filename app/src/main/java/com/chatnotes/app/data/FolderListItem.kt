@@ -8,6 +8,7 @@ data class FolderListItem(
     val colorSeed: Int,
     val pinned: Boolean,
     val createdAt: Long,
+    val showInMainLists: Boolean,
     val noteCount: Int,
     val lastActivityAt: Long?
 )

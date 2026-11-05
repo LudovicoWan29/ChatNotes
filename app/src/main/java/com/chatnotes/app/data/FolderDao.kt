@@ -28,6 +28,7 @@ interface FolderDao {
             f.emoji AS emoji,
             f.colorSeed AS colorSeed,
             f.pinned AS pinned,
+            f.showInMainLists AS showInMainLists,
             f.createdAt AS createdAt,
             (SELECT COUNT(*) FROM chats c
                 WHERE c.folderId = f.id AND c.parentMessageId IS NULL AND c.archived = 0) AS noteCount,
@@ -74,10 +75,13 @@ interface FolderDao {
     @Query("UPDATE folders SET pinned = :pinned WHERE id = :folderId")
     suspend fun setPinned(folderId: Long, pinned: Boolean)
 
+    @Query("UPDATE folders SET showInMainLists = :show WHERE id = :folderId")
+    suspend fun setShowInMainLists(folderId: Long, show: Boolean)
+
     @Query("UPDATE chats SET folderId = :folderId WHERE id = :chatId")
     suspend fun setChatFolder(chatId: Long, folderId: Long?)
 
-    /** Used when deleting a folder but keeping its notes: they go back to the root list. */
+    /** Used when deleting a folder but keeping its notes: they just stop being in a folder. */
     @Query("UPDATE chats SET folderId = NULL WHERE folderId = :folderId")
     suspend fun clearFolderForChats(folderId: Long)
 

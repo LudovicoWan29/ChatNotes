@@ -15,5 +15,7 @@ data class Folder(
     val emoji: String,
     val colorSeed: Int,
     val createdAt: Long,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    /** When false, this folder's notes are left out of the main lists (search still finds them). */
+    val showInMainLists: Boolean = true
 )

@@ -41,7 +41,7 @@ class ChatListViewModel(
     private val repository: NotesRepository,
     private val archived: Boolean = false,
     initialTypeFilter: String? = null,
-    /** Null = the root list (folders + notes outside any folder); otherwise the contents of that folder. */
+    /** Null = the main list (every note); otherwise only the notes added to that folder. */
     val folderId: Long? = null
 ) : ViewModel() {
 
@@ -74,7 +74,7 @@ class ChatListViewModel(
     val currentFolder: StateFlow<Folder?> = (folderId?.let { repository.observeFolder(it) } ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    /** Every folder, for the "move to folder" picker. */
+    /** Every folder, for the "add to folder" picker. */
     val allFolders: StateFlow<List<Folder>> = repository.observeFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -138,10 +138,16 @@ class ChatListViewModel(
         }
     }
 
-    fun createFolder(title: String) {
+    fun createFolder(title: String, showInMainLists: Boolean = true) {
         val trimmed = title.trim()
         if (trimmed.isBlank()) return
-        viewModelScope.launch { repository.createFolder(trimmed, FOLDER_EMOJI, randomAvatarColorIndex()) }
+        viewModelScope.launch {
+            repository.createFolder(trimmed, FOLDER_EMOJI, randomAvatarColorIndex(), showInMainLists)
+        }
+    }
+
+    fun setFolderShowInMainLists(folderId: Long, show: Boolean) {
+        viewModelScope.launch { repository.setFolderShowInMainLists(folderId, show) }
     }
 
     fun renameFolder(folderId: Long, title: String) {

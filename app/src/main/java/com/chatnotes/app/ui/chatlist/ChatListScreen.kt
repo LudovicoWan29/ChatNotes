@@ -83,6 +83,7 @@ import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.ExportAction
 import com.chatnotes.app.ui.components.ExportBottomSheet
 import com.chatnotes.app.ui.components.FolderAvatar
+import com.chatnotes.app.ui.components.NewFolderDialog
 import com.chatnotes.app.ui.components.NewChatDialog
 import com.chatnotes.app.ui.components.TagChip
 import com.chatnotes.app.ui.components.TagsDropdownButton
@@ -131,6 +132,14 @@ fun ChatListScreen(
     var deleteTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var searchText by remember { mutableStateOf("") }
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
+    // With tags selected, only chats carrying at least one of them are listed.
+    val visibleChats = remember(chatList, chatTags, selectedTagIds) {
+        if (selectedTagIds.isEmpty()) {
+            chatList
+        } else {
+            chatList.filter { chat -> chatTags[chat.id].orEmpty().any { it.id in selectedTagIds } }
+        }
+    }
     var newChatMenuExpanded by remember { mutableStateOf(false) }
     var pendingNewChatType by remember { mutableStateOf(ChatType.NOTE) }
     val context = LocalContext.current
@@ -219,6 +228,20 @@ fun ChatListScreen(
                                     currentFolder?.let { renameFolderTarget = it.id to it.title }
                                 }
                             )
+                            currentFolder?.let { folder ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (folder.showInMainLists) "Hide notes from main lists" else "Show notes in main lists",
+                                            color = MaterialTheme.chatColors.primaryText
+                                        )
+                                    },
+                                    onClick = {
+                                        topMenuExpanded = false
+                                        viewModel.setFolderShowInMainLists(folder.id, !folder.showInMainLists)
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Export folder", color = MaterialTheme.chatColors.primaryText) },
                                 onClick = {
@@ -425,6 +448,11 @@ fun ChatListScreen(
                     tags = tags,
                     selectedTagIds = selectedTagIds,
                     icon = Icons.Filled.FilterList,
+                    buttonColor = if (selectedTagIds.isEmpty()) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.chatColors.primary
+                    },
                     onToggle = { tag ->
                         selectedTagIds = if (tag.id in selectedTagIds) {
                             selectedTagIds - tag.id
@@ -443,13 +471,16 @@ fun ChatListScreen(
                             onClick = { onOpenFolder(folder.id) },
                             onTogglePin = { viewModel.toggleFolderPinned(folder) },
                             onRename = { renameFolderTarget = folder.id to folder.title },
+                            onToggleShowInMainLists = {
+                                viewModel.setFolderShowInMainLists(folder.id, !folder.showInMainLists)
+                            },
                             onExport = { viewModel.exportFolderAsJson(folder.id) },
                             onDelete = { deleteFolderTarget = folder.id to folder.title }
                         )
                     }
                 }
 
-                if (chatList.isEmpty() && folders.isEmpty()) {
+                if (visibleChats.isEmpty() && folders.isEmpty()) {
                     item {
                         Box(
                             modifier = Modifier.fillParentMaxWidth().padding(vertical = 32.dp),
@@ -458,6 +489,7 @@ fun ChatListScreen(
                             Text(
                                 text = when {
                                     searchText.isNotBlank() -> "No chats match \"$searchText\"."
+                                    selectedTagIds.isNotEmpty() -> "No chats with the selected tags."
                                     archived -> "No archived chats."
                                     showFolders -> "No folders yet.\nTap + to create one."
                                     inFolder -> "This folder is empty.\nTap + to add a note."
@@ -471,7 +503,7 @@ fun ChatListScreen(
                         }
                     }
                 } else {
-                    items(chatList, key = { it.id }) { item ->
+                    items(visibleChats, key = { it.id }) { item ->
                         ChatRow(
                             item = item,
                             tags = chatTags[item.id] ?: emptyList(),
@@ -624,13 +656,10 @@ fun ChatListScreen(
     }
 
     if (showNewFolderDialog) {
-        TextInputDialog(
-            title = "New folder",
-            initialValue = "",
-            confirmLabel = "Create",
+        NewFolderDialog(
             onDismiss = { showNewFolderDialog = false },
-            onConfirm = { name ->
-                viewModel.createFolder(name)
+            onCreate = { name, showInMainLists ->
+                viewModel.createFolder(name, showInMainLists)
                 showNewFolderDialog = false
             }
         )
@@ -653,12 +682,12 @@ fun ChatListScreen(
         AlertDialog(
             onDismissRequest = { deleteFolderTarget = null },
             title = { Text("Delete folder?") },
-            text = { Text("What should happen to the notes inside \"$title\"?") },
+            text = { Text("Delete only \"$title\", or the folder and every note inside it?") },
             confirmButton = {
                 TextButton(onClick = {
                     deleteFolderTarget = null
                     viewModel.deleteFolder(folderId, deleteNotes = false) { if (inFolder) onBack() }
-                }) { Text("Keep notes") }
+                }) { Text("Folder only") }
             },
             dismissButton = {
                 Row {
@@ -666,7 +695,7 @@ fun ChatListScreen(
                     TextButton(onClick = {
                         deleteFolderTarget = null
                         viewModel.deleteFolder(folderId, deleteNotes = true) { if (inFolder) onBack() }
-                    }) { Text("Delete all") }
+                    }) { Text("Folder & notes") }
                 }
             }
         )
@@ -675,7 +704,7 @@ fun ChatListScreen(
     moveTarget?.let { item ->
         AlertDialog(
             onDismissRequest = { moveTarget = null },
-            title = { Text("Move to folder", color = MaterialTheme.chatColors.primaryText) },
+            title = { Text("Add to folder", color = MaterialTheme.chatColors.primaryText) },
             text = {
                 Column {
                     val options = listOf<Pair<Long?, String>>(null to "No folder") +
@@ -875,7 +904,7 @@ private fun ChatRow(
             )
             DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onRename() })
             DropdownMenuItem(text = { Text("Tags", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onManageTags() })
-            DropdownMenuItem(text = { Text("Move to folder", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onMoveToFolder() })
+            DropdownMenuItem(text = { Text("Add to folder", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onMoveToFolder() })
             DropdownMenuItem(text = { Text("Export", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onExport() })
             DropdownMenuItem(
                 text = { Text(if (archived) "Unarchive" else "Archive", color = MaterialTheme.chatColors.primaryText) },
@@ -893,6 +922,7 @@ private fun FolderRow(
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
+    onToggleShowInMainLists: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -946,6 +976,15 @@ private fun FolderRow(
                 onClick = { menuExpanded = false; onTogglePin() }
             )
             DropdownMenuItem(text = { Text("Rename", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onRename() })
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (item.showInMainLists) "Hide notes from main lists" else "Show notes in main lists",
+                        color = MaterialTheme.chatColors.primaryText
+                    )
+                },
+                onClick = { menuExpanded = false; onToggleShowInMainLists() }
+            )
             DropdownMenuItem(text = { Text("Export", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onExport() })
             DropdownMenuItem(text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onDelete() })
         }

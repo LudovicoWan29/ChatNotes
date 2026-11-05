@@ -18,6 +18,6 @@ data class Chat(
     val draftText: String = "",
     val archived: Boolean = false,
     val type: String = ChatType.NOTE,
-    /** Null = root list. Only meaningful on top-level chats (threads are never in a folder). */
+    /** The folder this chat has been added to, if any. It stays in the main lists too. Top-level chats only. */
     val folderId: Long? = null
 )

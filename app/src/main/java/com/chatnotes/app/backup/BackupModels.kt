@@ -43,7 +43,8 @@ data class BackupFolder(
     val emoji: String,
     val colorSeed: Int,
     val createdAt: Long,
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val showInMainLists: Boolean = true
 )
 
 @Serializable

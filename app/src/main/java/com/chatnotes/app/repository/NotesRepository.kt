@@ -59,10 +59,18 @@ class NotesRepository(
 
     fun observeFolder(folderId: Long): Flow<Folder?> = folderDao.observeFolder(folderId)
 
-    suspend fun createFolder(title: String, emoji: String, colorSeed: Int): Long =
+    suspend fun createFolder(title: String, emoji: String, colorSeed: Int, showInMainLists: Boolean = true): Long =
         folderDao.insert(
-            Folder(title = title, emoji = emoji, colorSeed = colorSeed, createdAt = System.currentTimeMillis())
+            Folder(
+                title = title,
+                emoji = emoji,
+                colorSeed = colorSeed,
+                createdAt = System.currentTimeMillis(),
+                showInMainLists = showInMainLists
+            )
         )
+
+    suspend fun setFolderShowInMainLists(folderId: Long, show: Boolean) = folderDao.setShowInMainLists(folderId, show)
 
     suspend fun renameFolder(folderId: Long, title: String) = folderDao.rename(folderId, title)
 
@@ -70,7 +78,7 @@ class NotesRepository(
 
     suspend fun moveChatToFolder(chatId: Long, folderId: Long?) = folderDao.setChatFolder(chatId, folderId)
 
-    /** Deletes the folder; its notes are either deleted too or moved back to the root list. */
+    /** Deletes the folder; its notes are either deleted too or just removed from it. */
     suspend fun deleteFolder(folderId: Long, deleteNotes: Boolean) {
         appDatabase.withTransaction {
             val folder = folderDao.getFolder(folderId) ?: return@withTransaction
@@ -154,7 +162,7 @@ class NotesRepository(
     }
 
     private fun Folder.toBackup() =
-        BackupFolder(title = title, emoji = emoji, colorSeed = colorSeed, createdAt = createdAt, pinned = pinned)
+        BackupFolder(title = title, emoji = emoji, colorSeed = colorSeed, createdAt = createdAt, pinned = pinned, showInMainLists = showInMainLists)
 
     suspend fun buildChatBackup(chatId: Long): BackupPayload? {
         val chat = chatDao.getChat(chatId) ?: return null
@@ -255,7 +263,8 @@ class NotesRepository(
                 emoji = source?.emoji ?: FOLDER_EMOJI,
                 colorSeed = source?.colorSeed ?: 0,
                 createdAt = source?.createdAt ?: System.currentTimeMillis(),
-                pinned = source?.pinned ?: false
+                pinned = source?.pinned ?: false,
+                showInMainLists = source?.showInMainLists ?: true
             )
         )
         folderIdByTitle[folderKey(title)] = id
