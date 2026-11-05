@@ -145,16 +145,32 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val inputFocusRequester = remember { FocusRequester() }
     var isMoveMode by remember { mutableStateOf(false) }
+    var tableSort by remember { mutableStateOf<TableSort?>(null) }
+    val sortedTableRows = remember(messages, tableColumns, tableSort) {
+        messages.sortedForTable(tableColumns, tableSort)
+    }
     var workingMessages by remember { mutableStateOf<List<Message>>(emptyList()) }
 
     val chatType = chat?.type
     LaunchedEffect(messages.size, chatType) {
         // The chat loads separately from its messages; wait for it so a checklist isn't treated as a note.
         if (messages.isEmpty() || chatType == null) return@LaunchedEffect
+        // Don't scroll until the list has actually been laid out with these items.
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it >= messages.size }
         if (chatType == ChatType.CHECKLIST) {
-            // Unchecked items are listed first; stop at the last of them rather than the checked tail.
-            val lastUnchecked = messages.count { !it.checked } - 1
-            listState.animateScrollToItem(lastUnchecked.coerceAtLeast(0))
+            // Unchecked items are listed first; end on the last of them, not on the checked tail.
+            val target = messages.count { !it.checked } - 1
+            if (target < 0) {
+                listState.animateScrollToItem(0)
+                return@LaunchedEffect
+            }
+            listState.animateScrollToItem(target)
+            // Scrolling an item to the top can't go past the end of the list, so line the item up
+            // with the bottom edge of the viewport instead.
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == target } ?: return@LaunchedEffect
+            val gap = (info.viewportEndOffset - info.afterContentPadding) - (item.offset + item.size)
+            if (gap > 0) listState.animateScrollBy(-gap.toFloat())
         } else {
             listState.animateScrollToItem(messages.lastIndex)
         }
