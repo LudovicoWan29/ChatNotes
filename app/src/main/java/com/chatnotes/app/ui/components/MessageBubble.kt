@@ -83,7 +83,8 @@ fun MessageBubble(
                         modifier = Modifier
                             .fillMaxWidth()
                             .combinedClickable(
-                                onClick = onToggleChecked,
+                                // Only the checkbox toggles; tapping the text opens the thread, if there is one.
+                                onClick = { if (hasThread) onOpenThread() },
                                 onLongClick = { menuExpanded = true }
                             )
                             .padding(horizontal = 4.dp, vertical = 0.dp),
