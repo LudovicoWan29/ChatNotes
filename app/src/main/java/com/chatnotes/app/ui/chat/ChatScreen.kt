@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -137,6 +138,7 @@ fun ChatScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Message?>(null) }
     var deleteMessageTarget by remember { mutableStateOf<Message?>(null) }
+    var moveMessageTarget by remember { mutableStateOf<Message?>(null) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showAddRowDialog by remember { mutableStateOf(false) }
     var editRowTarget by remember { mutableStateOf<Message?>(null) }
@@ -474,6 +476,11 @@ fun ChatScreen(
                                             threadId
                                         )
                                     }
+                                },
+                                onMoveToThread = if (messages.size > 1) {
+                                    { moveMessageTarget = message }
+                                } else {
+                                    null
                                 }
                             )
                         }
@@ -501,6 +508,11 @@ fun ChatScreen(
                                             threadId
                                         )
                                     }
+                                },
+                                onMoveToThread = if (messages.size > 1) {
+                                    { moveMessageTarget = message }
+                                } else {
+                                    null
                                 }
                             )
                         }
@@ -603,6 +615,34 @@ fun ChatScreen(
                 viewModel.editTableRow(message, cells)
                 editRowTarget = null
             }
+        )
+    }
+
+    moveMessageTarget?.let { moving ->
+        AlertDialog(
+            onDismissRequest = { moveMessageTarget = null },
+            title = { Text("Move into the thread of…") },
+            text = {
+                LazyColumn {
+                    items(messages.filter { it.id != moving.id }, key = { it.id }) { candidate ->
+                        Text(
+                            text = candidate.text,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.chatColors.primaryText,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.moveMessageIntoThread(moving.id, candidate.id)
+                                    moveMessageTarget = null
+                                }
+                                .padding(vertical = 12.dp)
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { moveMessageTarget = null }) { Text("Cancel") } }
         )
     }
 

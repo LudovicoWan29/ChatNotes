@@ -104,6 +104,10 @@ interface ChatDao {
     @Delete
     suspend fun delete(chat: Chat)
 
+    /** Re-parents the thread chat of [messageId] after that message moved to another chat. */
+    @Query("UPDATE chats SET parentChatId = :parentChatId WHERE parentMessageId = :messageId")
+    suspend fun setThreadParentChat(messageId: Long, parentChatId: Long)
+
     @Query("UPDATE chats SET title = :title WHERE id = :chatId")
     suspend fun renameChat(chatId: Long, title: String)
 

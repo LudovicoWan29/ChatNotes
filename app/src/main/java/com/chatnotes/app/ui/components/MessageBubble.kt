@@ -55,6 +55,7 @@ fun MessageBubble(
     onDelete: () -> Unit,
     onCopy: () -> Unit,
     onOpenThread: () -> Unit,
+    onMoveToThread: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -126,6 +127,11 @@ fun MessageBubble(
                     DropdownMenuItem(
                         text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
                         onClick = { menuExpanded = false; onOpenThread() })
+                    if (onMoveToThread != null) {
+                        DropdownMenuItem(
+                            text = { Text("Move into a thread…", color = MaterialTheme.chatColors.primaryText) },
+                            onClick = { menuExpanded = false; onMoveToThread() })
+                    }
                     DropdownMenuItem(
                         text = { Text("Copy", color = MaterialTheme.chatColors.primaryText) },
                         onClick = { menuExpanded = false; onCopy() })

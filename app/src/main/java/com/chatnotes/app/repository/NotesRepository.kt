@@ -470,6 +470,39 @@ class NotesRepository(
         return true
     }
 
+    /**
+     * Moves a message, together with its own thread, into the thread of another message of the same
+     * chat (creating that thread if needed). Checklist ticks on both the old and the new parents are
+     * brought back in line. Returns false when the move isn't possible.
+     */
+    suspend fun moveMessageIntoThread(messageId: Long, targetMessageId: Long): Boolean =
+        appDatabase.withTransaction {
+            val message = messageDao.getMessage(messageId) ?: return@withTransaction false
+            val target = messageDao.getMessage(targetMessageId) ?: return@withTransaction false
+            if (message.id == target.id || message.chatId != target.chatId) return@withTransaction false
+
+            val oldChatId = message.chatId
+            val threadId = getOrCreateThread(oldChatId, target.id, target.text.substringBefore('\n'))
+            messageDao.moveToChat(message.id, threadId, messageDao.getMaxSortOrder(threadId) + 1)
+            // The moved message's own thread (if any) travels with it; only its parent chat changes.
+            chatDao.setThreadParentChat(message.id, threadId)
+
+            if (message.checked) checkCompletedAncestors(message.id) else uncheckAncestors(message.id)
+            checkParentIfThreadComplete(oldChatId)
+            true
+        }
+
+    /** After an item left a thread, the remaining items may all be checked: then check the thread's owner too. */
+    private suspend fun checkParentIfThreadComplete(chatId: Long) {
+        val chat = chatDao.getChat(chatId) ?: return
+        val parentMessageId = chat.parentMessageId ?: return
+        if (chat.type != ChatType.CHECKLIST) return
+        val remaining = messageDao.getMessages(chatId)
+        if (remaining.isEmpty() || remaining.any { !it.checked }) return
+        messageDao.setChecked(parentMessageId, true)
+        checkCompletedAncestors(parentMessageId)
+    }
+
     /** Checking the last open item of a thread also checks the item that owns the thread, and so on up. */
     private suspend fun checkCompletedAncestors(messageId: Long) {
         var current = messageDao.getMessage(messageId)
