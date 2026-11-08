@@ -2,6 +2,7 @@ package com.chatnotes.app.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,14 +52,13 @@ fun MessageBubble(
     hasThread: Boolean = false,
     checklist: Boolean = false,
     onToggleChecked: () -> Unit = {},
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onCopy: () -> Unit,
     onOpenThread: () -> Unit,
-    onMoveToThread: (() -> Unit)? = null,
+    onLongPress: () -> Unit = {},
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onSelectToggle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
     val maxBubbleWidth = LocalConfiguration.current.screenWidthDp.dp * 0.8f
 
     val replyAction = SwipeAction(
@@ -67,8 +67,13 @@ fun MessageBubble(
         onSwipe = onOpenThread
     )
 
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) MaterialTheme.chatColors.primary.copy(alpha = 0.22f) else Color.Transparent)
+    ) {
     SwipeableActionsBox(
-        startActions = listOf(replyAction),
+        startActions = if (selectionMode) emptyList() else listOf(replyAction),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -85,7 +90,7 @@ fun MessageBubble(
                             .combinedClickable(
                                 // Only the checkbox toggles; tapping the text opens the thread, if there is one.
                                 onClick = { if (hasThread) onOpenThread() },
-                                onLongClick = { menuExpanded = true }
+                                onLongClick = onLongPress
                             )
                             .padding(horizontal = 4.dp, vertical = 0.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -112,7 +117,7 @@ fun MessageBubble(
                             .background(bubbleColor, RoundedCornerShape(12.dp, 2.dp, 12.dp, 12.dp))
                             .combinedClickable(
                                 onClick = {},
-                                onLongClick = { menuExpanded = true }
+                                onLongClick = onLongPress
                             )
                             .padding(horizontal = 10.dp, vertical = 10.dp)
                     ) {
@@ -122,26 +127,6 @@ fun MessageBubble(
                             color = MaterialTheme.chatColors.primaryText
                         )
                     }
-                }
-
-                AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
-                        onClick = { menuExpanded = false; onOpenThread() })
-                    if (onMoveToThread != null) {
-                        DropdownMenuItem(
-                            text = { Text("Move into a thread…", color = MaterialTheme.chatColors.primaryText) },
-                            onClick = { menuExpanded = false; onMoveToThread() })
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Copy", color = MaterialTheme.chatColors.primaryText) },
-                        onClick = { menuExpanded = false; onCopy() })
-                    DropdownMenuItem(
-                        text = { Text("Edit", color = MaterialTheme.chatColors.primaryText) },
-                        onClick = { menuExpanded = false; onEdit() })
-                    DropdownMenuItem(
-                        text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) },
-                        onClick = { menuExpanded = false; onDelete() })
                 }
             } // Box
             if (hasThread) {
@@ -156,4 +141,9 @@ fun MessageBubble(
             }
         } // Row
     } // SwipeableActionsBox
+    if (selectionMode) {
+        // Sits on top so every tap (checkbox included) toggles the selection instead.
+        Box(modifier = Modifier.matchParentSize().clickable(onClick = onSelectToggle))
+    }
+    } // selection highlight Box
 } // end function

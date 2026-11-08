@@ -98,6 +98,10 @@ class ChatViewModel(
         viewModelScope.launch { repository.editMessage(message, encodeTableRow(cells)) }
     }
 
+    fun deleteMessages(messages: List<Message>) {
+        viewModelScope.launch { messages.forEach { repository.deleteMessage(it) } }
+    }
+
     fun moveMessageIntoThread(messageId: Long, targetMessageId: Long) {
         viewModelScope.launch { repository.moveMessageIntoThread(messageId, targetMessageId) }
     }

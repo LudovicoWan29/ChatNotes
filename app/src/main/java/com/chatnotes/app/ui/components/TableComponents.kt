@@ -104,16 +104,21 @@ fun TableDataRow(
     hasThread: Boolean,
     onEdit: () -> Unit,
     onOpenThread: () -> Unit,
-    onDelete: () -> Unit,
+    onLongPress: () -> Unit = {},
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onSelectToggle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier.background(
+            if (selected) MaterialTheme.chatColors.primary.copy(alpha = 0.22f) else Color.Transparent
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = onEdit, onLongClick = { menuExpanded = true })
+                .combinedClickable(onClick = onEdit, onLongClick = onLongPress)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -142,19 +147,8 @@ fun TableDataRow(
             }
         }
 
-        AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-            DropdownMenuItem(
-                text = { Text("Edit", color = MaterialTheme.chatColors.primaryText) },
-                onClick = { menuExpanded = false; onEdit() }
-            )
-            DropdownMenuItem(
-                text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
-                onClick = { menuExpanded = false; onOpenThread() }
-            )
-            DropdownMenuItem(
-                text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) },
-                onClick = { menuExpanded = false; onDelete() }
-            )
+        if (selectionMode) {
+            Box(modifier = Modifier.matchParentSize().clickable(onClick = onSelectToggle))
         }
     }
 }
