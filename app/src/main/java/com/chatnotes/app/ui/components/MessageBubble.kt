@@ -52,13 +52,19 @@ fun MessageBubble(
     hasThread: Boolean = false,
     checklist: Boolean = false,
     onToggleChecked: () -> Unit = {},
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onCopy: () -> Unit,
     onOpenThread: () -> Unit,
-    onLongPress: () -> Unit = {},
+    onMoveToThread: (() -> Unit)? = null,
+    /** Adds the message to the selection (or removes it, if already selected). */
+    onSelect: () -> Unit = {},
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val maxBubbleWidth = LocalConfiguration.current.screenWidthDp.dp * 0.8f
 
     val replyAction = SwipeAction(
@@ -90,7 +96,7 @@ fun MessageBubble(
                             .combinedClickable(
                                 // Only the checkbox toggles; tapping the text opens the thread, if there is one.
                                 onClick = { if (hasThread) onOpenThread() },
-                                onLongClick = onLongPress
+                                onLongClick = { menuExpanded = true }
                             )
                             .padding(horizontal = 4.dp, vertical = 0.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -117,7 +123,7 @@ fun MessageBubble(
                             .background(bubbleColor, RoundedCornerShape(12.dp, 2.dp, 12.dp, 12.dp))
                             .combinedClickable(
                                 onClick = {},
-                                onLongClick = onLongPress
+                                onLongClick = { menuExpanded = true }
                             )
                             .padding(horizontal = 10.dp, vertical = 10.dp)
                     ) {
@@ -127,6 +133,31 @@ fun MessageBubble(
                             color = MaterialTheme.chatColors.primaryText
                         )
                     }
+                }
+
+                AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (selected) "Deselect" else "Select", color = MaterialTheme.chatColors.primaryText)
+                        },
+                        onClick = { menuExpanded = false; onSelect() })
+                    DropdownMenuItem(
+                        text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
+                        onClick = { menuExpanded = false; onOpenThread() })
+                    if (onMoveToThread != null) {
+                        DropdownMenuItem(
+                            text = { Text("Move into a thread…", color = MaterialTheme.chatColors.primaryText) },
+                            onClick = { menuExpanded = false; onMoveToThread() })
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Copy", color = MaterialTheme.chatColors.primaryText) },
+                        onClick = { menuExpanded = false; onCopy() })
+                    DropdownMenuItem(
+                        text = { Text("Edit", color = MaterialTheme.chatColors.primaryText) },
+                        onClick = { menuExpanded = false; onEdit() })
+                    DropdownMenuItem(
+                        text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) },
+                        onClick = { menuExpanded = false; onDelete() })
                 }
             } // Box
             if (hasThread) {
@@ -142,8 +173,12 @@ fun MessageBubble(
         } // Row
     } // SwipeableActionsBox
     if (selectionMode) {
-        // Sits on top so every tap (checkbox included) toggles the selection instead.
-        Box(modifier = Modifier.matchParentSize().clickable(onClick = onSelectToggle))
+        // Sits on top so every tap (checkbox included) toggles the selection; long-press still opens the menu.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .combinedClickable(onClick = onSelectToggle, onLongClick = { menuExpanded = true })
+        )
     }
     } // selection highlight Box
 } // end function

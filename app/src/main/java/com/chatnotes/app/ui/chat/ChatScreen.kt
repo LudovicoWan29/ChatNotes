@@ -141,21 +141,27 @@ fun ChatScreen(
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Message?>(null) }
+    var deleteMessageTarget by remember { mutableStateOf<Message?>(null) }
     var moveMessageTarget by remember { mutableStateOf<Message?>(null) }
     var isSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
     var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
-    var selectMenuExpanded by remember { mutableStateOf(false) }
     fun exitSelectMode() {
         isSelectMode = false
         selectedIds = emptySet()
     }
-    fun startSelecting(id: Long) {
-        isSelectMode = true
-        selectedIds = setOf(id)
-    }
     fun toggleSelected(id: Long) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+    /** "Select" from a message's long-press menu: starts the selection, or adds to / removes from it. */
+    fun selectFromMenu(id: Long) {
+        isSelectMode = true
+        toggleSelected(id)
+    }
+    // Drop ids of messages that no longer exist (e.g. just deleted from the long-press menu).
+    LaunchedEffect(messages) {
+        val existing = messages.mapTo(mutableSetOf()) { it.id }
+        if (!existing.containsAll(selectedIds)) selectedIds = selectedIds.intersect(existing)
     }
     BackHandler(enabled = isSelectMode) { exitSelectMode() }
     var showExportSheet by remember { mutableStateOf(false) }
@@ -284,41 +290,6 @@ fun ChatScreen(
                             enabled = selectedIds.isNotEmpty(),
                             onClick = { showDeleteSelectedConfirm = true }
                         ) { Icon(Icons.Filled.Delete, contentDescription = "Delete selected") }
-                        val single = if (selectedIds.size == 1) messages.firstOrNull { it.id in selectedIds } else null
-                        if (single != null) {
-                            // Per-message actions, available while exactly one message is selected.
-                            IconButton(onClick = { selectMenuExpanded = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
-                            }
-                            AppDropdownMenu(expanded = selectMenuExpanded, onDismissRequest = { selectMenuExpanded = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
-                                    onClick = {
-                                        selectMenuExpanded = false
-                                        exitSelectMode()
-                                        viewModel.openThread(single) { threadId -> onOpenThread(threadId) }
-                                    }
-                                )
-                                if (!isTable && messages.size > 1) {
-                                    DropdownMenuItem(
-                                        text = { Text("Move into a thread…", color = MaterialTheme.chatColors.primaryText) },
-                                        onClick = {
-                                            selectMenuExpanded = false
-                                            exitSelectMode()
-                                            moveMessageTarget = single
-                                        }
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text("Edit", color = MaterialTheme.chatColors.primaryText) },
-                                    onClick = {
-                                        selectMenuExpanded = false
-                                        exitSelectMode()
-                                        if (isTable) editRowTarget = single else editTarget = single
-                                    }
-                                )
-                            }
-                        }
                     } else {
                     IconButton(onClick = { onGoBackHome() }) {
                         Icon(Icons.Filled.Home, contentDescription = "Home")
@@ -475,7 +446,7 @@ fun ChatScreen(
                                             modifier = Modifier.padding(vertical = 2.dp),
                                             hasThread = threadReplyCounts.containsKey(message.id),
                                             checklist = isChecklist,
-                                            onOpenThread = {}
+                                            onEdit = {}, onDelete = {}, onCopy = {}, onOpenThread = {}
                                         )
                                     }
                                 }
@@ -527,7 +498,8 @@ fun ChatScreen(
                                                     onOpenThread(threadId)
                                                 }
                                             },
-                                            onLongPress = { startSelecting(message.id) }
+                                            onDelete = { deleteMessageTarget = message },
+                                            onSelect = { selectFromMenu(message.id) }
                                         )
                                     }
                                 }
@@ -557,6 +529,9 @@ fun ChatScreen(
                                 hasThread = threadReplyCounts.containsKey(message.id),
                                 checklist = isChecklist,
                                 onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
+                                onEdit = { editTarget = message },
+                                onDelete = { deleteMessageTarget = message },
+                                onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
                                 onOpenThread = {
                                     viewModel.openThread(message) { threadId ->
                                         onOpenThread(
@@ -567,7 +542,12 @@ fun ChatScreen(
                                 selectionMode = isSelectMode,
                                 selected = message.id in selectedIds,
                                 onSelectToggle = { toggleSelected(message.id) },
-                                onLongPress = { startSelecting(message.id) }
+                                onMoveToThread = if (messages.size > 1) {
+                                    { moveMessageTarget = message }
+                                } else {
+                                    null
+                                },
+                                onSelect = { selectFromMenu(message.id) }
                             )
                         }
                         if (checkedMessages.isNotEmpty() && uncheckedMessages.isNotEmpty()) {
@@ -585,6 +565,9 @@ fun ChatScreen(
                                 hasThread = threadReplyCounts.containsKey(message.id),
                                 checklist = isChecklist,
                                 onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
+                                onEdit = { editTarget = message },
+                                onDelete = { deleteMessageTarget = message },
+                                onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
                                 onOpenThread = {
                                     viewModel.openThread(message) { threadId ->
                                         onOpenThread(
@@ -595,7 +578,12 @@ fun ChatScreen(
                                 selectionMode = isSelectMode,
                                 selected = message.id in selectedIds,
                                 onSelectToggle = { toggleSelected(message.id) },
-                                onLongPress = { startSelecting(message.id) }
+                                onMoveToThread = if (messages.size > 1) {
+                                    { moveMessageTarget = message }
+                                } else {
+                                    null
+                                },
+                                onSelect = { selectFromMenu(message.id) }
                             )
                         }
                     }
@@ -725,6 +713,27 @@ fun ChatScreen(
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { moveMessageTarget = null }) { Text("Cancel") } }
+        )
+    }
+
+    deleteMessageTarget?.let { message ->
+        AlertDialog(
+            onDismissRequest = { deleteMessageTarget = null },
+            title = { Text(if (isTable) "Delete row?" else "Delete message?") },
+            text = {
+                Text(
+                    if (isTable) "This row will be permanently deleted." else "This note will be permanently deleted."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteMessage(message)
+                    deleteMessageTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteMessageTarget = null }) { Text("Cancel") }
+            }
         )
     }
 
