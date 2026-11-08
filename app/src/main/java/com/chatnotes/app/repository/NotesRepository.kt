@@ -455,7 +455,8 @@ class NotesRepository(
     /**
      * Checks or unchecks a checklist item. An item with a thread can only be checked once every
      * item in that thread is checked (nested threads are covered by the same rule, one level at a
-     * time). Returns false when the change was refused.
+     * time). Checking the last open item of a thread checks its parent too; unchecking an item
+     * unchecks its parents. Returns false when the change was refused.
      */
     suspend fun trySetMessageChecked(messageId: Long, checked: Boolean): Boolean {
         if (checked) {
@@ -464,9 +465,21 @@ class NotesRepository(
         }
         appDatabase.withTransaction {
             messageDao.setChecked(messageId, checked)
-            if (!checked) uncheckAncestors(messageId)
+            if (checked) checkCompletedAncestors(messageId) else uncheckAncestors(messageId)
         }
         return true
+    }
+
+    /** Checking the last open item of a thread also checks the item that owns the thread, and so on up. */
+    private suspend fun checkCompletedAncestors(messageId: Long) {
+        var current = messageDao.getMessage(messageId)
+        while (current != null) {
+            val chat = chatDao.getChat(current.chatId) ?: return
+            val parentMessageId = chat.parentMessageId ?: return
+            if (chat.type != ChatType.CHECKLIST || messageDao.getMessages(chat.id).any { !it.checked }) return
+            messageDao.setChecked(parentMessageId, true)
+            current = messageDao.getMessage(parentMessageId)
+        }
     }
 
     /** Unchecking an item in a thread also unchecks the item that owns the thread, all the way up. */
