@@ -495,7 +495,7 @@ fun ChatScreen(
                         items(checkedMessages, key = { it.id }) { message ->
                             MessageBubble(
                                 message = message,
-                                modifier = Modifier.padding(vertical = if (isChecklist) 0.dp else 2.dp),
+                                modifier = Modifier.padding(vertical = 3.dp),
                                 hasThread = threadReplyCounts.containsKey(message.id),
                                 checklist = isChecklist,
                                 onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
