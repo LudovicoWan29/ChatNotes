@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -47,6 +48,7 @@ class ChatListViewModel(
 
     private val searchQuery = MutableStateFlow("")
     private val typeFilter = MutableStateFlow(initialTypeFilter)
+    private var typeChosenByUser = false
 
     /** Root screen only: the Folders tab lists folders instead of notes. */
     private val _showFolders = MutableStateFlow(false)
@@ -88,6 +90,7 @@ class ChatListViewModel(
     }
 
     fun setTypeFilter(type: String?) {
+        typeChosenByUser = true
         typeFilter.value = type
     }
 
@@ -98,6 +101,7 @@ class ChatListViewModel(
     /** The type tabs are mutually exclusive: one is always selected, and tapping the active one does nothing. */
     fun onTypeTabClicked(type: String) {
         _showFolders.value = false
+        typeChosenByUser = true
         typeFilter.value = type
     }
 
@@ -109,6 +113,20 @@ class ChatListViewModel(
 
     init {
         viewModelScope.launch { repository.ensureDefaultTags() }
+        if (folderId != null && !archived) selectFirstNonEmptyType(folderId)
+    }
+
+    /** Opening a folder lands on the first type tab (notes, checklists, tables) that has chats in it. */
+    private fun selectFirstNonEmptyType(folderId: Long) {
+        viewModelScope.launch {
+            val types = listOf(ChatType.NOTE, ChatType.CHECKLIST) + if (ChatType.TABLES_ENABLED) listOf(ChatType.TABLE) else emptyList()
+            for (type in types) {
+                if (repository.observeChatList("", false, type, folderId).first().isNotEmpty()) {
+                    if (!typeChosenByUser) typeFilter.value = type
+                    return@launch
+                }
+            }
+        }
     }
 
     fun addTag(name: String, color: Int, onCreated: (Long) -> Unit = {}) {
@@ -136,6 +154,11 @@ class ChatListViewModel(
     private val shareChannel = Channel<String>(Channel.BUFFERED)
     val shareRequests: Flow<String> = shareChannel.receiveAsFlow()
 
+    /** Set when a chat was just created, so the list is shown from the top when the user comes back to it. */
+    private var scrollToTopPending = false
+
+    fun consumeScrollToTop(): Boolean = scrollToTopPending.also { scrollToTopPending = false }
+
     fun createChat(
         title: String,
         emoji: String,
@@ -146,6 +169,7 @@ class ChatListViewModel(
         val trimmed = title.trim().ifBlank { "New chat" }
         viewModelScope.launch {
             val id = repository.createChat(trimmed, emoji, randomAvatarColorIndex(), type, columns, folderId)
+            scrollToTopPending = true
             onCreated(id)
         }
     }
@@ -212,6 +236,45 @@ class ChatListViewModel(
                     fileName = exporter.suggestedFileName(chatExport.chat.title),
                     content = exporter.exportChat(chatExport),
                     mimeType = exporter.mimeType
+                )
+            )
+        }
+    }
+
+    fun archiveChats(ids: List<Long>, archived: Boolean) {
+        viewModelScope.launch { repository.archiveChats(ids, archived) }
+    }
+
+    fun deleteChats(ids: List<Long>) {
+        viewModelScope.launch { repository.deleteChats(ids) }
+    }
+
+    /** One file per chat, saved to a folder the user picks. */
+    fun exportChats(ids: List<Long>, format: ExportFormat) {
+        viewModelScope.launch {
+            val exporter = format.exporter
+            val files = repository.buildChatsExport(ids).map { chatExport ->
+                ExportRequest(
+                    fileName = exporter.suggestedFileName(chatExport.chat.title),
+                    content = exporter.exportChat(chatExport),
+                    mimeType = exporter.mimeType
+                )
+            }
+            if (files.isNotEmpty()) exportFolderChannel.send(files)
+        }
+    }
+
+    /** All the chats in a single re-importable JSON file. */
+    fun exportChatsAsJson(ids: List<Long>) {
+        viewModelScope.launch {
+            val payload = repository.buildChatsBackup(ids)
+            if (payload.chats.isEmpty()) return@launch
+            val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(System.currentTimeMillis())
+            exportChannel.send(
+                ExportRequest(
+                    fileName = "chat-notes-selection-$stamp.json",
+                    content = BackupJson.encodeToString(payload),
+                    mimeType = "application/json"
                 )
             )
         }

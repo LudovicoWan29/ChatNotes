@@ -159,6 +159,23 @@ class NotesRepository(
         return chatDao.getTopLevelChats().map { buildChatExportTree(it) }
     }
 
+    suspend fun buildChatsExport(chatIds: List<Long>): List<ChatExport> =
+        chatIds.mapNotNull { chatDao.getChat(it) }.map { buildChatExportTree(it) }
+
+    suspend fun buildChatsBackup(chatIds: List<Long>): BackupPayload {
+        val folderTitles = folderDao.getAllFolders().associate { it.id to it.title }
+        return BackupPayload(
+            exportedAt = System.currentTimeMillis(),
+            chats = chatIds.mapNotNull { chatDao.getChat(it) }.map { buildBackupChatTree(it, folderTitles) }
+        )
+    }
+
+    suspend fun archiveChats(chatIds: List<Long>, archived: Boolean) =
+        appDatabase.withTransaction { chatIds.forEach { chatDao.setArchived(it, archived) } }
+
+    suspend fun deleteChats(chatIds: List<Long>) =
+        appDatabase.withTransaction { chatIds.forEach { id -> chatDao.getChat(id)?.let { chatDao.delete(it) } } }
+
     private suspend fun buildChatExportTree(chat: Chat): ChatExport {
         val messages = messageDao.getMessages(chat.id)
         val messageExports = messages.map { message ->

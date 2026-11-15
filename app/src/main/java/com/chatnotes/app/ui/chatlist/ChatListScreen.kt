@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
@@ -24,6 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Close
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CheckBox
@@ -148,6 +154,29 @@ fun ChatListScreen(
             chatList.filter { chat -> chatTags[chat.id].orEmpty().any { it.id in selectedTagIds } }
         }
     }
+    val listState = rememberLazyListState()
+    // A chat was just created: show the list from the top once it is back on screen.
+    LaunchedEffect(visibleChats.isNotEmpty()) {
+        if (visibleChats.isNotEmpty() && viewModel.consumeScrollToTop()) listState.scrollToItem(0)
+    }
+    var isSelectMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+    var showExportSelectedSheet by remember { mutableStateOf(false) }
+    var showDeleteSelectedConfirm by remember { mutableStateOf(false) }
+    fun exitSelectMode() {
+        isSelectMode = false
+        selectedIds = emptySet()
+    }
+    fun toggleSelected(id: Long) {
+        selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
+    }
+    // Chats that leave the list (other tab, filter, deleted) leave the selection too.
+    LaunchedEffect(visibleChats) {
+        val visible = visibleChats.map { it.id }.toSet()
+        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    }
+    LaunchedEffect(showFolders) { if (showFolders) exitSelectMode() }
+    BackHandler(enabled = isSelectMode) { exitSelectMode() }
     var newChatMenuExpanded by remember { mutableStateOf(false) }
     var pendingNewChatType by remember { mutableStateOf(ChatType.NOTE) }
     val context = LocalContext.current
@@ -200,6 +229,7 @@ fun ChatListScreen(
                 title = {
                     Text(
                         text = when {
+                            isSelectMode -> "${selectedIds.size} selected"
                             inFolder -> currentFolder?.title ?: ""
                             !archived -> "Chat Notes"
                             selectedTypeFilter == ChatType.NOTE -> "Archived Notes"
@@ -211,7 +241,11 @@ fun ChatListScreen(
                     )
                 },
                 navigationIcon = {
-                    if (!isHome) {
+                    if (isSelectMode) {
+                        IconButton(onClick = { exitSelectMode() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Cancel selection")
+                        }
+                    } else if (!isHome) {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                         }
@@ -224,11 +258,51 @@ fun ChatListScreen(
                     actionIconContentColor = Color.White
                 ),
                 actions = {
-                    if (inFolder) {
+                    val selectItem: @Composable () -> Unit = {
+                        DropdownMenuItem(
+                            text = { Text("Select", color = MaterialTheme.chatColors.primaryText) },
+                            enabled = visibleChats.isNotEmpty() && !showFolders,
+                            onClick = { topMenuExpanded = false; selectedIds = emptySet(); isSelectMode = true }
+                        )
+                    }
+                    if (isSelectMode) {
+                        IconButton(
+                            enabled = selectedIds.size < visibleChats.size,
+                            onClick = { selectedIds = visibleChats.map { it.id }.toSet() }
+                        ) { Icon(Icons.Filled.SelectAll, contentDescription = "Select all") }
+                        IconButton(
+                            enabled = selectedIds.isNotEmpty(),
+                            onClick = {
+                                viewModel.archiveChats(selectedIds.toList(), archived = !archived)
+                                exitSelectMode()
+                            }
+                        ) {
+                            Icon(
+                                if (archived) Icons.Filled.Unarchive else Icons.Filled.Archive,
+                                contentDescription = if (archived) "Unarchive selected" else "Archive selected"
+                            )
+                        }
+                        IconButton(
+                            enabled = selectedIds.isNotEmpty(),
+                            onClick = { showExportSelectedSheet = true }
+                        ) { Icon(Icons.Filled.Share, contentDescription = "Export selected") }
+                        IconButton(
+                            enabled = selectedIds.isNotEmpty(),
+                            onClick = { showDeleteSelectedConfirm = true }
+                        ) { Icon(Icons.Filled.Delete, contentDescription = "Delete selected") }
+                    } else if (archived) {
+                        IconButton(onClick = { topMenuExpanded = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                        }
+                        AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                            selectItem()
+                        }
+                    } else if (inFolder) {
                         IconButton(onClick = { topMenuExpanded = true }) {
                             Icon(Icons.Filled.MoreVert, contentDescription = "Folder options")
                         }
                         AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                            selectItem()
                             DropdownMenuItem(
                                 text = { Text("Rename folder", color = MaterialTheme.chatColors.primaryText) },
                                 onClick = {
@@ -266,7 +340,7 @@ fun ChatListScreen(
                             )
                         }
                     }
-                    if (isHome) {
+                    if (isHome && !isSelectMode) {
                         IconButton(onClick = onToggleTheme) {
                             Icon(
                                 imageVector = if (isDarkTheme) Icons.Filled.DarkMode else Icons.Filled.WbSunny,
@@ -277,6 +351,7 @@ fun ChatListScreen(
                             Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                         }
                         AppDropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                            selectItem()
                             DropdownMenuItem(
                                 text = { Text("Export all chats", color = MaterialTheme.chatColors.primaryText) },
                                 onClick = { topMenuExpanded = false; showExportAllSheet = true }
@@ -295,7 +370,7 @@ fun ChatListScreen(
             )
         },
         floatingActionButton = {
-            if (!archived) {
+            if (!archived && !isSelectMode) {
                 Box {
                     FloatingActionButton(
                         onClick = { if (showFolders) showNewFolderDialog = true else newChatMenuExpanded = true },
@@ -463,7 +538,7 @@ fun ChatListScreen(
                 )
             }
 
-            LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(state = listState, modifier = Modifier.weight(1f).fillMaxWidth()) {
                 if (folders.isNotEmpty()) {
                     items(folders, key = { "folder_${it.id}" }) { folder ->
                         FolderRow(
@@ -508,6 +583,10 @@ fun ChatListScreen(
                             item = item,
                             tags = chatTags[item.id] ?: emptyList(),
                             archived = archived,
+                            selectionMode = isSelectMode,
+                            selected = item.id in selectedIds,
+                            onSelectToggle = { toggleSelected(item.id) },
+                            onSelect = { isSelectMode = true; selectedIds = setOf(item.id) },
                             onClick = { onOpenChat(item.id) },
                             onTogglePin = { viewModel.togglePinned(item) },
                             onRename = { renameTarget = item },
@@ -795,6 +874,53 @@ fun ChatListScreen(
         )
     }
 
+    if (showExportSelectedSheet) {
+        val ids = visibleChats.map { it.id }.filter { it in selectedIds }
+        ExportBottomSheet(
+            title = "Export & share",
+            subtitle = "${ids.size} selected",
+            actions = listOf(
+                ExportAction(
+                    icon = Icons.Filled.Backup,
+                    title = "Export for Chat Notes",
+                    subtitle = "One re-importable file, keeps tags and threads",
+                    onClick = { viewModel.exportChatsAsJson(ids); exitSelectMode() }
+                ),
+                ExportAction(
+                    icon = Icons.Filled.Description,
+                    title = "Export as MD",
+                    subtitle = "One Markdown file per note",
+                    onClick = { viewModel.exportChats(ids, ExportFormat.MARKDOWN); exitSelectMode() }
+                ),
+                ExportAction(
+                    icon = Icons.Filled.TextSnippet,
+                    title = "Export as TXT",
+                    subtitle = "One plain text file per note",
+                    onClick = { viewModel.exportChats(ids, ExportFormat.PLAIN_TEXT); exitSelectMode() }
+                )
+            ),
+            onDismiss = { showExportSelectedSheet = false }
+        )
+    }
+
+    if (showDeleteSelectedConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteSelectedConfirm = false },
+            title = { Text("Delete ${selectedIds.size} ${if (selectedIds.size == 1) "chat" else "chats"}?") },
+            text = { Text("They and all their notes will be permanently deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteChats(selectedIds.toList())
+                    showDeleteSelectedConfirm = false
+                    exitSelectMode()
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteSelectedConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     deleteTarget?.let { item ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
@@ -819,6 +945,10 @@ private fun ChatRow(
     item: ChatListItem,
     tags: List<Tag>,
     archived: Boolean,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onSelectToggle: () -> Unit,
+    onSelect: () -> Unit,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onRename: () -> Unit,
@@ -830,11 +960,18 @@ private fun ChatRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Box {
+    Box(
+        modifier = Modifier.background(
+            if (selected) MaterialTheme.chatColors.primary.copy(alpha = 0.22f) else Color.Transparent
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = { menuExpanded = true })
+                .combinedClickable(
+                    onClick = if (selectionMode) onSelectToggle else onClick,
+                    onLongClick = if (selectionMode) onSelectToggle else ({ menuExpanded = true })
+                )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -876,6 +1013,7 @@ private fun ChatRow(
         }
 
         AppDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            DropdownMenuItem(text = { Text("Select", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; onSelect() })
             DropdownMenuItem(
                 text = { Text(if (item.pinned) "Unpin" else "Pin", color = MaterialTheme.chatColors.primaryText) },
                 onClick = { menuExpanded = false; onTogglePin() }
