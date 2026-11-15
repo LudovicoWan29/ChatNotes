@@ -43,7 +43,7 @@ private val USED_LIBRARIES = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onShowIntro: () -> Unit = {}) {
     val uriHandler = LocalUriHandler.current
 
     Scaffold(
@@ -74,6 +74,16 @@ fun AboutScreen(onBack: () -> Unit) {
                 text = "Offline chat-style notes to yourself.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.chatColors.secondaryText
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Show the intro again",
+                color = MaterialTheme.chatColors.primary,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clickable { onShowIntro() }
+                    .padding(vertical = 8.dp)
             )
 
             Spacer(modifier = Modifier.height(24.dp))

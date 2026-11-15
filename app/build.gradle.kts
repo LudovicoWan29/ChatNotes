@@ -90,6 +90,7 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
 
     implementation(libs.saket.swipe)
+    implementation(libs.reveal.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.reorderable)
 }

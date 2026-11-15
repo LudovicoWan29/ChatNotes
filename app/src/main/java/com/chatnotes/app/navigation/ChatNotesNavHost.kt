@@ -36,7 +36,8 @@ private object Routes {
 fun ChatNotesNavHost(
     repository: NotesRepository,
     isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
+    onToggleTheme: () -> Unit,
+    onShowIntro: () -> Unit = {}
 ) {
     val navController = rememberNavController()
 
@@ -120,7 +121,7 @@ fun ChatNotesNavHost(
             ManageTagsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.ABOUT) {
-            AboutScreen(onBack = { navController.popBackStack() })
+            AboutScreen(onBack = { navController.popBackStack() }, onShowIntro = onShowIntro)
         }
     }
 }
