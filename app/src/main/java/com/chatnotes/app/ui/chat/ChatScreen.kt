@@ -112,7 +112,11 @@ import com.chatnotes.app.data.sortedForTable
 import com.chatnotes.app.ui.components.TableDataRow
 import com.chatnotes.app.ui.components.TableHeaderRow
 import com.chatnotes.app.ui.components.TableRowDialog
+import com.chatnotes.app.ui.components.LinkDialog
 import com.chatnotes.app.ui.components.TextInputDialog
+import com.chatnotes.app.util.PastedUrl
+import com.chatnotes.app.util.applyLink
+import com.chatnotes.app.util.detectPastedUrl
 import com.chatnotes.app.ui.rememberFileExportLauncher
 import com.chatnotes.app.ui.rememberShareTextLauncher
 import com.chatnotes.app.ui.theme.chatColors
@@ -223,6 +227,7 @@ fun ChatScreen(
     val isTable = currentChat.type == ChatType.TABLE
 
     var inputText by rememberSaveable(currentChat.id) { mutableStateOf(currentChat.draftText) }
+    var pendingLink by remember { mutableStateOf<PastedUrl?>(null) }
 
     Scaffold(
         topBar = {
@@ -359,7 +364,11 @@ fun ChatScreen(
             } else {
                 TextField(
                     value = inputText,
-                    onValueChange = { inputText = it; viewModel.saveDraft(it) },
+                    onValueChange = { new ->
+                        pendingLink = detectPastedUrl(inputText, new)
+                        inputText = new
+                        viewModel.saveDraft(new)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -444,7 +453,7 @@ fun ChatScreen(
                                         MessageBubble(
                                             message = message,
                                             modifier = Modifier.padding(vertical = 2.dp),
-                                            hasThread = threadReplyCounts.containsKey(message.id),
+                                            hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
                                             checklist = isChecklist,
                                             onEdit = {}, onDelete = {}, onCopy = {}, onOpenThread = {}
                                         )
@@ -488,7 +497,7 @@ fun ChatScreen(
                                         TableDataRow(
                                             cells = decodeTableRow(message.text),
                                             columns = tableColumns,
-                                            hasThread = threadReplyCounts.containsKey(message.id),
+                                            hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
                                             onEdit = { editRowTarget = message },
                                             selectionMode = isSelectMode,
                                             selected = message.id in selectedIds,
@@ -526,7 +535,7 @@ fun ChatScreen(
                             MessageBubble(
                                 message = message,
                                 modifier = Modifier.padding(vertical = 3.dp),
-                                hasThread = threadReplyCounts.containsKey(message.id),
+                                hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
                                 checklist = isChecklist,
                                 onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
                                 onEdit = { editTarget = message },
@@ -562,7 +571,7 @@ fun ChatScreen(
                             MessageBubble(
                                 message = message,
                                 modifier = Modifier.padding(vertical = 3.dp),
-                                hasThread = threadReplyCounts.containsKey(message.id),
+                                hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
                                 checklist = isChecklist,
                                 onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
                                 onEdit = { editTarget = message },
@@ -653,11 +662,24 @@ fun ChatScreen(
         )
     }
 
+    pendingLink?.let { pasted ->
+        LinkDialog(
+            url = pasted.url,
+            onConfirm = { label, url ->
+                inputText = applyLink(inputText, pasted, label, url)
+                viewModel.saveDraft(inputText)
+                pendingLink = null
+            },
+            onDismiss = { pendingLink = null }
+        )
+    }
+
     editTarget?.let { message ->
         TextInputDialog(
             title = "Edit message",
             initialValue = message.text,
             confirmLabel = "Save",
+            detectLinks = true,
             onDismiss = { editTarget = null },
             onConfirm = { newText -> viewModel.editMessage(message, newText); editTarget = null }
         )

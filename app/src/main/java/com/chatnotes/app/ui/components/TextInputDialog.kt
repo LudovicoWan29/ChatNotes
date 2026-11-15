@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.chatnotes.app.util.PastedUrl
+import com.chatnotes.app.util.applyLink
+import com.chatnotes.app.util.detectPastedUrl
 
 @Composable
 fun TextInputDialog(
@@ -16,9 +19,11 @@ fun TextInputDialog(
     initialValue: String,
     confirmLabel: String,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String) -> Unit,
+    detectLinks: Boolean = false
 ) {
     var value by remember { mutableStateOf(initialValue) }
+    var pendingLink by remember { mutableStateOf<PastedUrl?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -26,7 +31,10 @@ fun TextInputDialog(
         text = {
             OutlinedTextField(
                 value = value,
-                onValueChange = { value = it },
+                onValueChange = { new ->
+                    if (detectLinks) pendingLink = detectPastedUrl(value, new)
+                    value = new
+                },
                 singleLine = false
             )
         },
@@ -40,4 +48,15 @@ fun TextInputDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+
+    pendingLink?.let { pasted ->
+        LinkDialog(
+            url = pasted.url,
+            onConfirm = { label, url ->
+                value = applyLink(value, pasted, label, url)
+                pendingLink = null
+            },
+            onDismiss = { pendingLink = null }
+        )
+    }
 }

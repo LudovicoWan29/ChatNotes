@@ -22,10 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.chatnotes.app.util.linkifiedText
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,9 @@ fun MessageBubble(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    // Not the theme primary: in dark mode it equals the bubble color and the link would vanish.
+    val linkColor = if (MaterialTheme.chatColors.primaryText.luminance() > 0.5f) Color(0xFF8AB4F8) else Color(0xFF0B57D0)
+    val linkText = remember(message.text, linkColor) { linkifiedText(message.text, linkColor) }
     val maxBubbleWidth = LocalConfiguration.current.screenWidthDp.dp * 0.8f
 
     val replyAction = SwipeAction(
@@ -104,9 +109,11 @@ fun MessageBubble(
                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
                             Checkbox(checked = message.checked, onCheckedChange = { onToggleChecked() })
                         }
-                        Text(
-                            text = message.text,
+                        LinkText(
+                            text = linkText,
                             style = MaterialTheme.typography.bodyLarge,
+                            onClick = { if (hasThread) onOpenThread() },
+                            onLongClick = { menuExpanded = true },
                             color = if (message.checked) {
                                 MaterialTheme.chatColors.secondaryText
                             } else {
@@ -127,10 +134,11 @@ fun MessageBubble(
                             )
                             .padding(horizontal = 10.dp, vertical = 10.dp)
                     ) {
-                        Text(
-                            text = message.text,
+                        LinkText(
+                            text = linkText,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.chatColors.primaryText
+                            color = MaterialTheme.chatColors.primaryText,
+                            onLongClick = { menuExpanded = true }
                         )
                     }
                 }
