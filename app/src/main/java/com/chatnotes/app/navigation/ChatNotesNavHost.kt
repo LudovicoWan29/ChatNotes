@@ -16,11 +16,15 @@ import com.chatnotes.app.ui.chat.ChatViewModel
 import com.chatnotes.app.ui.chatlist.ChatListScreen
 import com.chatnotes.app.ui.chatlist.ChatListViewModel
 import com.chatnotes.app.ui.about.AboutScreen
+import com.chatnotes.app.ui.ManageTagsViewModelFactory
+import com.chatnotes.app.ui.tags.ManageTagsScreen
+import com.chatnotes.app.ui.tags.ManageTagsViewModel
 
 private object Routes {
     const val CHAT_LIST = "chatList"
     const val CHAT = "chat/{chatId}"
     const val ABOUT = "about"
+    const val MANAGE_TAGS = "manageTags"
     const val FOLDER = "folder/{folderId}"
     const val ARCHIVED = "archived?type={type}"
     fun chat(chatId: Long) = "chat/$chatId"
@@ -46,6 +50,7 @@ fun ChatNotesNavHost(
                 onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
                 onOpenFolder = { folderId -> navController.navigate(Routes.folder(folderId)) },
                 onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                onOpenManageTags = { navController.navigate(Routes.MANAGE_TAGS) },
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 onOpenArchived = { type -> navController.navigate(Routes.archived(type)) }
@@ -64,6 +69,7 @@ fun ChatNotesNavHost(
                 viewModel = viewModel,
                 onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
                 onOpenAbout = {},
+                onOpenManageTags = { navController.navigate(Routes.MANAGE_TAGS) },
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 archived = true,
@@ -83,6 +89,7 @@ fun ChatNotesNavHost(
                 viewModel = viewModel,
                 onOpenChat = { chatId -> navController.navigate(Routes.chat(chatId)) },
                 onOpenAbout = {},
+                onOpenManageTags = { navController.navigate(Routes.MANAGE_TAGS) },
                 isDarkTheme = isDarkTheme,
                 onToggleTheme = onToggleTheme,
                 onBack = { navController.popBackStack() }
@@ -107,6 +114,10 @@ fun ChatNotesNavHost(
                 onGoBackHome = { navController.popBackStack(Routes.CHAT_LIST, inclusive = false) }
 
             )
+        }
+        composable(Routes.MANAGE_TAGS) {
+            val viewModel: ManageTagsViewModel = viewModel(factory = ManageTagsViewModelFactory(repository))
+            ManageTagsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.ABOUT) {
             AboutScreen(onBack = { navController.popBackStack() })

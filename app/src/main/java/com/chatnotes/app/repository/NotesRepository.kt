@@ -41,7 +41,9 @@ class NotesRepository(
     private val tagDao: TagDao,
     private val tableColumnDao: TableColumnDao,
     private val folderDao: FolderDao,
-    private val appDatabase: AppDatabase
+    private val appDatabase: AppDatabase,
+    private val defaultTagsSeeded: () -> Boolean = { false },
+    private val markDefaultTagsSeeded: () -> Unit = {}
 ) {
     fun observeTableColumns(chatId: Long): Flow<List<TableColumn>> = tableColumnDao.observeColumnsForChat(chatId)
 
@@ -89,12 +91,43 @@ class NotesRepository(
 
     fun observeTags(): Flow<List<Tag>> = tagDao.observeTags()
 
+    /** Number of chats carrying each tag, by tag id (tags with no chat are absent). */
+    fun observeTagUsage(): Flow<Map<Long, Int>> = tagDao.observeTagUsage()
+        .map { rows -> rows.associate { it.tagId to it.count } }
+
     fun observeChatTags(): Flow<Map<Long, List<Tag>>> = tagDao.observeChatTagRows()
         .map { rows -> rows.groupBy({ it.chatId }, { Tag(id = it.id, name = it.name, color = it.color) }) }
 
     suspend fun ensureDefaultTags() {
+        // Seed only once, so tags the user deleted never come back.
+        if (defaultTagsSeeded()) return
         if (tagDao.count() == 0) {
             DEFAULT_TAGS.forEach { (name, color) -> tagDao.insert(Tag(name = name, color = color)) }
+        }
+        markDefaultTagsSeeded()
+    }
+
+    /** Creates a tag; returns its id, or null when the name is blank or already used (case-insensitive). */
+    suspend fun addTag(name: String, color: Int): Long? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        if (tagDao.getAllTags().any { it.name.equals(trimmed, ignoreCase = true) }) return null
+        return tagDao.insert(Tag(name = trimmed, color = color))
+    }
+
+    /** Renames/recolors a tag; returns false when the name is blank or taken by another tag. */
+    suspend fun updateTag(tagId: Long, name: String, color: Int): Boolean {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return false
+        if (tagDao.getAllTags().any { it.id != tagId && it.name.equals(trimmed, ignoreCase = true) }) return false
+        tagDao.updateTag(tagId, trimmed, color)
+        return true
+    }
+
+    suspend fun deleteTag(tagId: Long) {
+        appDatabase.withTransaction {
+            tagDao.clearCrossRefsForTag(tagId)
+            tagDao.deleteTag(tagId)
         }
     }
 

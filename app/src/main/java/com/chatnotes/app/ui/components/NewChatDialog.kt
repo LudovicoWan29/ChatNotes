@@ -58,14 +58,38 @@ fun NewChatDialog(
     tags: List<Tag>,
     type: String = ChatType.NOTE,
     onDismiss: () -> Unit,
+    onCreateTag: ((name: String, color: Int, onCreated: (Long) -> Unit) -> Unit)? = null,
+    onManageTags: (() -> Unit)? = null,
     onCreate: (title: String, emoji: String, tagIds: List<Long>, columns: List<TableColumnSpec>) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var selectedEmoji by remember { mutableStateOf<String?>(CHAT_ICON_OPTIONS.first().emoji) }
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
+    var showTagPicker by remember { mutableStateOf(false) }
     var columnCount by remember { mutableStateOf(MIN_TABLE_COLUMNS) }
     val columnNames = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { "" }) }
     val columnTypes = remember { mutableStateListOf(*Array(MAX_TABLE_COLUMNS) { TableColumnType.TEXT }) }
+
+    if (showTagPicker) {
+        TagPickerDialog(
+            title = "Tags",
+            tags = tags,
+            selectedTagIds = selectedTagIds,
+            onToggle = { tag ->
+                selectedTagIds = if (tag.id in selectedTagIds) selectedTagIds - tag.id else selectedTagIds + tag.id
+            },
+            onDismiss = { showTagPicker = false },
+            maxSelectable = MAX_TAGS_PER_CHAT,
+            onCreateTag = onCreateTag?.let { create ->
+                { name, color ->
+                    create(name, color) { id ->
+                        if (selectedTagIds.size < MAX_TAGS_PER_CHAT) selectedTagIds = selectedTagIds + id
+                    }
+                }
+            },
+            onManageTags = onManageTags
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -114,17 +138,8 @@ fun NewChatDialog(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    TagsDropdownButton(
-                        tags = tags,
-                        selectedTagIds = selectedTagIds,
-                        onToggle = { tag ->
-                            selectedTagIds = if (tag.id in selectedTagIds) {
-                                selectedTagIds - tag.id
-                            } else {
-                                selectedTagIds + tag.id
-                            }
-                        },
-                        maxSelectable = MAX_TAGS_PER_CHAT,
+                    TagsPickerButton(
+                        onClick = { showTagPicker = true },
                         buttonColor = MaterialTheme.chatColors.primaryText
                     )
                 }

@@ -27,3 +27,12 @@ class ChatViewModelFactory(
         return ChatViewModel(repository, chatId) as T
     }
 }
+
+class ManageTagsViewModelFactory(
+    private val repository: NotesRepository
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return com.chatnotes.app.ui.tags.ManageTagsViewModel(repository) as T
+    }
+}

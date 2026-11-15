@@ -20,6 +20,15 @@ interface TagDao {
     @Insert
     suspend fun insert(tag: Tag): Long
 
+    @Query("UPDATE tags SET name = :name, color = :color WHERE id = :tagId")
+    suspend fun updateTag(tagId: Long, name: String, color: Int)
+
+    @Query("DELETE FROM tags WHERE id = :tagId")
+    suspend fun deleteTag(tagId: Long)
+
+    @Query("DELETE FROM chat_tag_cross_ref WHERE tagId = :tagId")
+    suspend fun clearCrossRefsForTag(tagId: Long)
+
     @Query(
         """
         SELECT ctr.chatId AS chatId, t.id AS id, t.name AS name, t.color AS color
@@ -28,6 +37,9 @@ interface TagDao {
         """
     )
     fun observeChatTagRows(): Flow<List<ChatTagRow>>
+
+    @Query("SELECT tagId AS tagId, COUNT(*) AS count FROM chat_tag_cross_ref GROUP BY tagId")
+    fun observeTagUsage(): Flow<List<TagUsage>>
 
     @Query("SELECT tagId FROM chat_tag_cross_ref WHERE chatId = :chatId")
     suspend fun getTagIdsForChat(chatId: Long): List<Long>

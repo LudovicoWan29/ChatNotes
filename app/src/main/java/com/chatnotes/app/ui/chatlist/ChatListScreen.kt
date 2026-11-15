@@ -86,7 +86,8 @@ import com.chatnotes.app.ui.components.FolderAvatar
 import com.chatnotes.app.ui.components.NewFolderDialog
 import com.chatnotes.app.ui.components.NewChatDialog
 import com.chatnotes.app.ui.components.TagChip
-import com.chatnotes.app.ui.components.TagsDropdownButton
+import com.chatnotes.app.ui.components.TagPickerDialog
+import com.chatnotes.app.ui.components.TagsPickerButton
 import com.chatnotes.app.ui.components.TextInputDialog
 import com.chatnotes.app.ui.rememberBackupRestoreLauncher
 import com.chatnotes.app.ui.rememberChatImportLauncher
@@ -103,6 +104,7 @@ fun ChatListScreen(
     onOpenChat: (Long) -> Unit,
     onOpenFolder: (Long) -> Unit = {},
     onOpenAbout: () -> Unit,
+    onOpenManageTags: () -> Unit = {},
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     archived: Boolean = false,
@@ -128,10 +130,16 @@ fun ChatListScreen(
     var showExportAllSheet by remember { mutableStateOf(false) }
     var exportTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var showBackupSheet by remember { mutableStateOf(false) }
+    var showFilterPicker by remember { mutableStateOf(false) }
     var tagPickerTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatListItem?>(null) }
     var searchText by remember { mutableStateOf("") }
     var selectedTagIds by remember { mutableStateOf(emptySet<Long>()) }
+    // Tags deleted elsewhere (Manage tags page) must not stay in the filter.
+    LaunchedEffect(tags) {
+        val existing = tags.map { it.id }.toSet()
+        if (!existing.containsAll(selectedTagIds)) selectedTagIds = selectedTagIds intersect existing
+    }
     // With tags selected, only chats carrying at least one of them are listed.
     val visibleChats = remember(chatList, chatTags, selectedTagIds) {
         if (selectedTagIds.isEmpty()) {
@@ -444,21 +452,13 @@ fun ChatListScreen(
 
                 Spacer(modifier = Modifier.width(4.dp))
 
-                TagsDropdownButton(
-                    tags = tags,
-                    selectedTagIds = selectedTagIds,
+                TagsPickerButton(
+                    onClick = { showFilterPicker = true },
                     icon = Icons.Filled.FilterList,
                     buttonColor = if (selectedTagIds.isEmpty()) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.chatColors.primary
-                    },
-                    onToggle = { tag ->
-                        selectedTagIds = if (tag.id in selectedTagIds) {
-                            selectedTagIds - tag.id
-                        } else {
-                            selectedTagIds + tag.id
-                        }
                     }
                 )
             }
@@ -645,6 +645,8 @@ fun ChatListScreen(
             tags = tags,
             type = pendingNewChatType,
             onDismiss = { showNewChatDialog = false },
+            onCreateTag = { name, color, onCreated -> viewModel.addTag(name, color, onCreated) },
+            onManageTags = { showFilterPicker = false; tagPickerTarget = null; showNewChatDialog = false; onOpenManageTags() },
             onCreate = { title, emoji, tagIds, columns ->
                 showNewChatDialog = false
                 viewModel.createChat(title, emoji, pendingNewChatType, columns) { chatId ->
@@ -758,62 +760,38 @@ fun ChatListScreen(
         )
     }
 
+    if (showFilterPicker) {
+        TagPickerDialog(
+            title = "Filter by tags",
+            tags = tags,
+            selectedTagIds = selectedTagIds,
+            onToggle = { tag ->
+                selectedTagIds = if (tag.id in selectedTagIds) selectedTagIds - tag.id else selectedTagIds + tag.id
+            },
+            onDismiss = { showFilterPicker = false },
+            onManageTags = { showFilterPicker = false; tagPickerTarget = null; showNewChatDialog = false; onOpenManageTags() },
+            onClear = { selectedTagIds = emptySet() }
+        )
+    }
+
     tagPickerTarget?.let { item ->
-        var selection by remember(item.id) {
-            mutableStateOf((chatTags[item.id] ?: emptyList()).map { it.id }.toSet())
-        }
-        AlertDialog(
-            onDismissRequest = { tagPickerTarget = null },
-            title = { Text("Tags", color = MaterialTheme.chatColors.primaryText) },
-            text = {
-                Column {
-                    tags.forEach { tag ->
-                        val checked = tag.id in selection
-                        val enabled = checked || selection.size < MAX_TAGS_PER_CHAT
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = enabled) {
-                                    selection = if (checked) selection - tag.id else selection + tag.id
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .background(color = Color(tag.color), shape = CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = tag.name,
-                                color = if (enabled) {
-                                    MaterialTheme.chatColors.primaryText
-                                } else {
-                                    MaterialTheme.chatColors.secondaryText
-                                }
-                            )
-                        }
-                    }
-                    Text(
-                        text = "Up to $MAX_TAGS_PER_CHAT tags",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.chatColors.secondaryText,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+        val chatSelection = (chatTags[item.id] ?: emptyList()).map { it.id }
+        TagPickerDialog(
+            title = "Tags",
+            tags = tags,
+            selectedTagIds = chatSelection.toSet(),
+            onToggle = { tag ->
+                val next = if (tag.id in chatSelection) chatSelection - tag.id else chatSelection + tag.id
+                viewModel.setChatTags(item.id, next)
+            },
+            onDismiss = { tagPickerTarget = null },
+            maxSelectable = MAX_TAGS_PER_CHAT,
+            onCreateTag = { name, color ->
+                viewModel.addTag(name, color) { id ->
+                    if (chatSelection.size < MAX_TAGS_PER_CHAT) viewModel.setChatTags(item.id, chatSelection + id)
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.setChatTags(item.id, selection.toList())
-                    tagPickerTarget = null
-                }) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { tagPickerTarget = null }) { Text("Cancel") }
-            }
+            onManageTags = { showFilterPicker = false; tagPickerTarget = null; showNewChatDialog = false; onOpenManageTags() }
         )
     }
 

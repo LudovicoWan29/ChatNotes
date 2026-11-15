@@ -11,7 +11,15 @@ class ChatNotesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
         val db = AppDatabase.getInstance(this)
-        repository = NotesRepository(db.chatDao(), db.messageDao(), db.tagDao(), db.tableColumnDao(), db.folderDao(), db)
+        repository = NotesRepository(db.chatDao(), db.messageDao(), db.tagDao(), db.tableColumnDao(), db.folderDao(), db,
+            defaultTagsSeeded = { prefs.getBoolean(KEY_TAGS_SEEDED, false) },
+            markDefaultTagsSeeded = { prefs.edit().putBoolean(KEY_TAGS_SEEDED, true).apply() }
+        )
+    }
+
+    private companion object {
+        const val KEY_TAGS_SEEDED = "default_tags_seeded"
     }
 }

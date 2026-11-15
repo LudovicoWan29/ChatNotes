@@ -111,6 +111,18 @@ class ChatListViewModel(
         viewModelScope.launch { repository.ensureDefaultTags() }
     }
 
+    fun addTag(name: String, color: Int, onCreated: (Long) -> Unit = {}) {
+        viewModelScope.launch { repository.addTag(name, color)?.let(onCreated) }
+    }
+
+    fun updateTag(tagId: Long, name: String, color: Int) {
+        viewModelScope.launch { repository.updateTag(tagId, name, color) }
+    }
+
+    fun deleteTag(tagId: Long) {
+        viewModelScope.launch { repository.deleteTag(tagId) }
+    }
+
     fun setChatTags(chatId: Long, tagIds: List<Long>) {
         viewModelScope.launch { repository.setTagsForChat(chatId, tagIds) }
     }
