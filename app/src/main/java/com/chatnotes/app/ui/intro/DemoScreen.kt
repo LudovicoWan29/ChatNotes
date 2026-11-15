@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -82,7 +83,7 @@ private enum class DemoStep(
 ) {
     TABS(
         "Your lists",
-        "Switch between Notes, Checklists and Folders (and Tables, in debug builds) with these tabs. " +
+        "Switch between Folders, Notes, Checklists and Tables with these tabs. " +
             "Folders group related notes; a folder can even hide its notes from the main lists."
     ),
     FILTER(
@@ -93,7 +94,7 @@ private enum class DemoStep(
     ),
     NEW(
         "New notes",
-        "Tap + to start a note, a checklist or a folder.",
+        "Tap + to start a note, a checklist, a table or a folder.",
         shape = RevealShape.Circle
     ),
     NOTE(
@@ -344,6 +345,7 @@ private fun DemoList(revealState: com.svenjacobs.reveal.RevealState, onOpenNote:
                     IconButton(onClick = {}) { Icon(Icons.Filled.Folder, contentDescription = "Folders", tint = MaterialTheme.chatColors.primary) }
                     IconButton(onClick = {}) { Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = "Notes", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                     IconButton(onClick = {}) { Icon(Icons.Filled.CheckBox, contentDescription = "Checklists", tint = MaterialTheme.chatColors.primary) }
+                    IconButton(onClick = {}) { Icon(Icons.Filled.TableChart, contentDescription = "Tables", tint = MaterialTheme.chatColors.primary) }
                 }
             }
         }

@@ -119,7 +119,7 @@ class ChatListViewModel(
     /** Opening a folder lands on the first type tab (notes, checklists, tables) that has chats in it. */
     private fun selectFirstNonEmptyType(folderId: Long) {
         viewModelScope.launch {
-            val types = listOf(ChatType.NOTE, ChatType.CHECKLIST) + if (ChatType.TABLES_ENABLED) listOf(ChatType.TABLE) else emptyList()
+            val types = listOf(ChatType.NOTE, ChatType.CHECKLIST, ChatType.TABLE)
             for (type in types) {
                 if (repository.observeChatList("", false, type, folderId).first().isNotEmpty()) {
                     if (!typeChosenByUser) typeFilter.value = type

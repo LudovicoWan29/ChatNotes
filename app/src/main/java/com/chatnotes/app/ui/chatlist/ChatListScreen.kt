@@ -398,17 +398,15 @@ fun ChatListScreen(
                                 showNewChatDialog = true
                             }
                         )
-                        if (ChatType.TABLES_ENABLED) {
-                            DropdownMenuItem(
-                                text = { Text("Table", color = MaterialTheme.chatColors.primaryText) },
-                                leadingIcon = { Icon(Icons.Filled.TableChart, contentDescription = null) },
-                                onClick = {
-                                    newChatMenuExpanded = false
-                                    pendingNewChatType = ChatType.TABLE
-                                    showNewChatDialog = true
-                                }
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Table", color = MaterialTheme.chatColors.primaryText) },
+                            leadingIcon = { Icon(Icons.Filled.TableChart, contentDescription = null) },
+                            onClick = {
+                                newChatMenuExpanded = false
+                                pendingNewChatType = ChatType.TABLE
+                                showNewChatDialog = true
+                            }
+                        )
                     }
                 }
             }
@@ -467,22 +465,20 @@ fun ChatListScreen(
                                 }
                             )
                         }
-                        if (ChatType.TABLES_ENABLED) {
-                            IconButton(
-                                onClick = {
-                                    viewModel.onTypeTabClicked(ChatType.TABLE)
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.TableChart,
-                                    contentDescription = "Tables",
-                                    tint = if (selectedTypeFilter == ChatType.TABLE && !showFolders) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.chatColors.primary
-                                    }
-                                )
+                        IconButton(
+                            onClick = {
+                                viewModel.onTypeTabClicked(ChatType.TABLE)
                             }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.TableChart,
+                                contentDescription = "Tables",
+                                tint = if (selectedTypeFilter == ChatType.TABLE && !showFolders) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.chatColors.primary
+                                }
+                            )
                         }
                     }
                 }
