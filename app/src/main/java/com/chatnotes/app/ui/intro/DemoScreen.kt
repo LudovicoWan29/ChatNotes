@@ -29,8 +29,10 @@ import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -60,9 +62,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.chatnotes.app.data.Message
 import com.chatnotes.app.data.Tag
+import com.chatnotes.app.ui.components.AppDropdownMenu
 import com.chatnotes.app.ui.components.ChatAvatar
 import com.chatnotes.app.ui.components.MessageBubble
 import com.chatnotes.app.ui.components.TagChip
+import com.chatnotes.app.ui.components.TagPickerDialog
+import com.chatnotes.app.ui.components.ThreadContextBanner
 import com.chatnotes.app.ui.components.TagsPickerButton
 import com.chatnotes.app.ui.theme.chatColors
 import com.svenjacobs.reveal.Reveal
@@ -90,11 +95,13 @@ private enum class DemoStep(
         "Tags",
         "Give each note up to 3 colored tags (long-press a note → Tags), then filter the list by them here. " +
             "You can create, rename and recolor tags from Manage tags.",
+        interactive = true,
         shape = RevealShape.Circle
     ),
     NEW(
         "New notes",
         "Tap + to start a note, a checklist, a table or a folder.",
+        interactive = true,
         shape = RevealShape.Circle
     ),
     NOTE(
@@ -109,25 +116,40 @@ private enum class DemoStep(
         interactive = true,
         shape = RevealShape.RoundRect(28.dp)
     ),
+    MENU(
+        "More options",
+        "Export the note, select several messages, reorder them or clear the chat from this menu.",
+        interactive = true,
+        shape = RevealShape.Circle
+    ),
     SWIPE(
         "Swipe to open a thread",
         "Swipe a message to the right to open its thread, a private side conversation attached to " +
             "that message. Give it a try!",
         interactive = true
     ),
-    ARROW(
-        "Threads at a glance",
-        "Messages with replies show an arrow on their right. Tap it, or swipe again, to open the thread. " +
-            "Long-press a message to copy, edit, delete or select it."
+    THREAD(
+        "Your thread",
+        "This is the message's thread: replies you write here stay attached to it. From now on that " +
+            "message shows an arrow on its right; tap it, or swipe again, to come back here."
     ),
-    MENU(
-        "More options",
-        "Export the note, select several messages, reorder them or clear the chat from this menu.",
+    HOME(
+        "Back home",
+        "Tap Home to jump straight back to your list, from any note or thread.",
+        interactive = true,
         shape = RevealShape.Circle
     )
 }
 
-private val DEMO_TAG = Tag(id = 1, name = "Idea", color = 0xFF1E88E5.toInt())
+private val DEMO_TAGS = listOf(
+    Tag(id = 1, name = "Idea", color = 0xFF1E88E5.toInt()),
+    Tag(id = 2, name = "Important", color = 0xFFE53935.toInt()),
+    Tag(id = 3, name = "Personal", color = 0xFF43A047.toInt())
+)
+private val DEMO_TAG = DEMO_TAGS.first()
+
+/** Steps where tapping the highlight opens the real menu or dialog; closing it moves on. */
+private val OPENS_REAL_UI = setOf(DemoStep.NEW, DemoStep.FILTER, DemoStep.MENU)
 
 /**
  * A guided hands-on tour on a sandbox note: a small replica of the list and chat screens where each
@@ -141,6 +163,10 @@ fun DemoScreen(onFinish: () -> Unit) {
     val revealState = rememberRevealState()
     var stepIndex by rememberSaveable { mutableStateOf(0) }
     var waiting by remember { mutableStateOf(false) } // overlay hidden while the user tries the action
+    // Steps whose highlighted button opens the real menu/dialog: which one is currently open.
+    var panel by remember { mutableStateOf<DemoStep?>(null) }
+    var filterTagIds by remember { mutableStateOf(emptySet<Long>()) }
+    var atHome by remember { mutableStateOf(false) } // Home was tapped: back on the list, tour over
     var showDone by remember { mutableStateOf(false) }
     var threadOpened by rememberSaveable { mutableStateOf(false) }
     val messages = remember {
@@ -150,16 +176,18 @@ fun DemoScreen(onFinish: () -> Unit) {
     }
     val steps = DemoStep.entries
     val step = steps[stepIndex]
-    val inChat = step.ordinal >= DemoStep.INPUT.ordinal
+    val inThread = step.ordinal >= DemoStep.THREAD.ordinal && !atHome
+    val inChat = step.ordinal >= DemoStep.INPUT.ordinal && step.ordinal < DemoStep.THREAD.ordinal
 
     fun next() {
         waiting = false
+        panel = null
         if (stepIndex < steps.lastIndex) stepIndex++ else showDone = true
     }
 
     // Spotlight the current step as soon as its target has been laid out.
-    LaunchedEffect(stepIndex, waiting) {
-        if (waiting) {
+    LaunchedEffect(stepIndex, waiting, panel, showDone) {
+        if (waiting || panel != null || showDone) {
             revealState.hide()
             return@LaunchedEffect
         }
@@ -171,7 +199,7 @@ fun DemoScreen(onFinish: () -> Unit) {
     }
 
     BackHandler {
-        if (stepIndex > 0 && !inChatBoundary(stepIndex)) stepIndex-- else onFinish()
+        if (stepIndex > 0 && !showDone) { waiting = false; panel = null; atHome = false; stepIndex-- } else onFinish()
     }
 
     RevealCanvas(revealCanvasState = canvasState, modifier = Modifier.fillMaxSize()) {
@@ -179,19 +207,18 @@ fun DemoScreen(onFinish: () -> Unit) {
             revealCanvasState = canvasState,
             revealState = revealState,
             modifier = Modifier.fillMaxSize(),
+            // Only the highlighted area responds; taps elsewhere on the overlay are ignored.
             onRevealableClick = { key ->
                 val s = key as DemoStep
                 when {
+                    s == DemoStep.HOME -> { atHome = true; next() }
                     s == DemoStep.NOTE -> next()
+                    s in OPENS_REAL_UI -> panel = s
                     s.interactive -> waiting = true
                     else -> next()
                 }
             },
-            onOverlayClick = { key ->
-                val s = key as DemoStep
-                if (s == DemoStep.NOTE) return@Reveal
-                if (s.interactive) waiting = true else next()
-            },
+            onOverlayClick = {},
             overlayContent = { key ->
                 val s = key as DemoStep
                 ExplainCard(
@@ -212,7 +239,9 @@ fun DemoScreen(onFinish: () -> Unit) {
             }
         ) {
           Box(modifier = Modifier.fillMaxSize()) {
-            if (inChat) {
+            if (inThread) {
+                DemoThread(revealState = revealState)
+            } else if (inChat) {
                 DemoChat(
                     revealState = revealState,
                     messages = messages,
@@ -224,31 +253,31 @@ fun DemoScreen(onFinish: () -> Unit) {
                     onThread = {
                         threadOpened = true
                         if (step == DemoStep.SWIPE) next()
-                    }
+                    },
+                    hint = if (waiting) {
+                        if (step == DemoStep.INPUT) "Type a note and tap send" else "Swipe the message to the right"
+                    } else {
+                        null
+                    },
+                    onSkipHint = { next() },
+                    moreMenuOpen = panel == DemoStep.MENU,
+                    onMoreMenuClose = { next() }
                 )
             } else {
-                DemoList(revealState = revealState, onOpenNote = { if (step == DemoStep.NOTE) next() })
+                DemoList(
+                    revealState = revealState,
+                    onOpenNote = { if (step == DemoStep.NOTE) next() },
+                    newMenuOpen = panel == DemoStep.NEW,
+                    onNewMenuClose = { next() },
+                    tagPickerOpen = panel == DemoStep.FILTER,
+                    filterTagIds = filterTagIds,
+                    onToggleFilterTag = { id ->
+                        filterTagIds = if (id in filterTagIds) filterTagIds - id else filterTagIds + id
+                    },
+                    onTagPickerClose = { next() }
+                )
             }
 
-            if (waiting) {
-                Surface(
-                    color = MaterialTheme.chatColors.primary,
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
-                        Text(
-                            text = when (step) {
-                                DemoStep.INPUT -> "Type a note and tap send"
-                                else -> "Swipe the message to the right"
-                            },
-                            color = Color.White,
-                            fontWeight = FontWeight.Medium
-                        )
-                        TextButton(onClick = { next() }) { Text("Skip", color = Color.White) }
-                    }
-                }
-            }
           }
         }
     }
@@ -267,8 +296,6 @@ fun DemoScreen(onFinish: () -> Unit) {
         )
     }
 }
-
-private fun inChatBoundary(index: Int) = index == DemoStep.INPUT.ordinal
 
 @Composable
 private fun ExplainCard(step: DemoStep, index: Int, total: Int, modifier: Modifier = Modifier) {
@@ -295,7 +322,7 @@ private fun ExplainCard(step: DemoStep, index: Int, total: Int, modifier: Modifi
             Text(step.body, color = MaterialTheme.chatColors.primaryText)
             Spacer(modifier = Modifier.padding(top = 10.dp))
             Text(
-                text = if (step.interactive) "Tap the highlighted area to try it" else "Tap anywhere to continue",
+                text = if (step.interactive) "Tap the highlighted area to try it" else "Tap the highlighted area to continue",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.chatColors.primary,
                 fontWeight = FontWeight.Medium
@@ -306,7 +333,25 @@ private fun ExplainCard(step: DemoStep, index: Int, total: Int, modifier: Modifi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DemoList(revealState: com.svenjacobs.reveal.RevealState, onOpenNote: () -> Unit) {
+private fun DemoList(
+    revealState: com.svenjacobs.reveal.RevealState,
+    onOpenNote: () -> Unit,
+    newMenuOpen: Boolean,
+    onNewMenuClose: () -> Unit,
+    tagPickerOpen: Boolean,
+    filterTagIds: Set<Long>,
+    onToggleFilterTag: (Long) -> Unit,
+    onTagPickerClose: () -> Unit
+) {
+    if (tagPickerOpen) {
+        TagPickerDialog(
+            title = "Filter by tags",
+            tags = DEMO_TAGS,
+            selectedTagIds = filterTagIds,
+            onToggle = { onToggleFilterTag(it.id) },
+            onDismiss = onTagPickerClose
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -320,17 +365,36 @@ private fun DemoList(revealState: com.svenjacobs.reveal.RevealState, onOpenNote:
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {},
-                containerColor = MaterialTheme.chatColors.primary,
-                contentColor = Color.White,
-                modifier = Modifier.revealable(
-                    key = DemoStep.NEW,
-                    state = revealState,
-                    shape = RevealShape.Circle,
-                    padding = PaddingValues(6.dp)
-                )
-            ) { Icon(Icons.Filled.Add, contentDescription = "New") }
+            Box {
+                FloatingActionButton(
+                    onClick = {},
+                    containerColor = MaterialTheme.chatColors.primary,
+                    contentColor = Color.White,
+                    modifier = Modifier.revealable(
+                        key = DemoStep.NEW,
+                        state = revealState,
+                        shape = RevealShape.Circle,
+                        padding = PaddingValues(6.dp)
+                    )
+                ) { Icon(Icons.Filled.Add, contentDescription = "New") }
+                AppDropdownMenu(expanded = newMenuOpen, onDismissRequest = onNewMenuClose) {
+                    DropdownMenuItem(
+                        text = { Text("Note", color = MaterialTheme.chatColors.primaryText) },
+                        leadingIcon = { Icon(Icons.Filled.Notes, contentDescription = null) },
+                        onClick = onNewMenuClose
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Checklist", color = MaterialTheme.chatColors.primaryText) },
+                        leadingIcon = { Icon(Icons.Filled.CheckBox, contentDescription = null) },
+                        onClick = onNewMenuClose
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Table", color = MaterialTheme.chatColors.primaryText) },
+                        leadingIcon = { Icon(Icons.Filled.TableChart, contentDescription = null) },
+                        onClick = onNewMenuClose
+                    )
+                }
+            }
         },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
@@ -400,7 +464,11 @@ private fun DemoChat(
     messages: List<Message>,
     hasThread: Boolean,
     onSend: (String) -> Unit,
-    onThread: () -> Unit
+    onThread: () -> Unit,
+    hint: String?,
+    onSkipHint: () -> Unit,
+    moreMenuOpen: Boolean,
+    onMoreMenuClose: () -> Unit
 ) {
     var input by remember { mutableStateOf("") }
     Scaffold(
@@ -410,15 +478,25 @@ private fun DemoChat(
                 navigationIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(start = 12.dp)) },
                 actions = {
                     Icon(Icons.Filled.Home, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    IconButton(
-                        onClick = {},
-                        modifier = Modifier.revealable(
-                            key = DemoStep.MENU,
-                            state = revealState,
-                            shape = RevealShape.Circle,
-                            padding = PaddingValues(0.dp)
-                        )
-                    ) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
+                    Box {
+                        IconButton(
+                            onClick = {},
+                            modifier = Modifier.revealable(
+                                key = DemoStep.MENU,
+                                state = revealState,
+                                shape = RevealShape.Circle,
+                                padding = PaddingValues(0.dp)
+                            )
+                        ) { Icon(Icons.Filled.MoreVert, contentDescription = "More options") }
+                        AppDropdownMenu(expanded = moreMenuOpen, onDismissRequest = onMoreMenuClose) {
+                            listOf("Export", "Select", "Reorder", "Clear messages", "Delete chat").forEach { label ->
+                                DropdownMenuItem(
+                                    text = { Text(label, color = MaterialTheme.chatColors.primaryText) },
+                                    onClick = onMoreMenuClose
+                                )
+                            }
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.chatColors.topBar,
@@ -429,6 +507,19 @@ private fun DemoChat(
             )
         },
         bottomBar = {
+          Column {
+            if (hint != null) {
+                Surface(
+                    color = MaterialTheme.chatColors.primary,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp)) {
+                        Text(text = hint, color = Color.White, fontWeight = FontWeight.Medium)
+                        TextButton(onClick = onSkipHint) { Text("Skip", color = Color.White) }
+                    }
+                }
+            }
             TextField(
                 value = input,
                 onValueChange = { input = it },
@@ -464,6 +555,7 @@ private fun DemoChat(
                 },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
             )
+          }
         }
     ) { padding ->
         LazyColumn(
@@ -476,8 +568,7 @@ private fun DemoChat(
                 Box(
                     modifier = if (first) {
                         Modifier.revealable(
-                            DemoStep.SWIPE,
-                            DemoStep.ARROW,
+                            key = DemoStep.SWIPE,
                             state = revealState,
                             shape = RevealShape.RoundRect(12.dp)
                         )
@@ -494,6 +585,72 @@ private fun DemoChat(
                         onOpenThread = { if (first) onThread() }
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DemoThread(revealState: com.svenjacobs.reveal.RevealState) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Welcome note", fontWeight = FontWeight.Medium) },
+                navigationIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.padding(start = 12.dp)) },
+                actions = {
+                    IconButton(
+                        onClick = {},
+                        modifier = Modifier.revealable(
+                            key = DemoStep.HOME,
+                            state = revealState,
+                            shape = RevealShape.Circle,
+                            padding = PaddingValues(0.dp)
+                        )
+                    ) { Icon(Icons.Filled.Home, contentDescription = "Home") }
+                    Icon(Icons.Filled.MoreVert, contentDescription = null, modifier = Modifier.padding(end = 12.dp))
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.chatColors.topBar,
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                )
+            )
+        },
+        bottomBar = {
+            TextField(
+                value = "",
+                onValueChange = {},
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                placeholder = { Text("Write a note…") },
+                shape = RoundedCornerShape(22.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedPlaceholderColor = MaterialTheme.chatColors.placeholder,
+                    unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
+                )
+            )
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+            ThreadContextBanner(
+                parentMessageText = "Welcome! Every message you send lives in this note.",
+                modifier = Modifier.revealable(
+                    key = DemoStep.THREAD,
+                    state = revealState,
+                    shape = RevealShape.RoundRect(8.dp),
+                    padding = PaddingValues(4.dp)
+                )
+            )
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No replies yet", color = MaterialTheme.chatColors.secondaryText)
             }
         }
     }
