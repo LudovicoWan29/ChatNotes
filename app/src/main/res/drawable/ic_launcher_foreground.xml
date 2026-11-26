@@ -1,16 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Converted from the 512x512 source SVG. Everything is drawn in 512-unit
+  coordinates inside a group scaled to 90% of the 108dp canvas, so the logo
+  stays inside the adaptive-icon safe zone.
+-->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:translateX="21"
-        android:translateY="21"
-        android:scaleX="2.75"
-        android:scaleY="2.75">
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M20,2H4C2.9,2 2,2.9 2,4v18l4,-4h14c1.1,0 2,-0.9 2,-2V4C22,2.9 21.1,2 20,2Z" />
+        android:translateX="5.4"
+        android:translateY="5.4"
+        android:scaleX="0.18984"
+        android:scaleY="0.18984">
+
+        <!-- chat bubble with text lines -->
+        <group
+            android:translateX="14"
+            android:translateY="6">
+            <path android:pathData="M152,110 H340 a56,56 0 0 1 56,56 V284 a56,56 0 0 1 -56,56 H204 L126,402 L142,338 a56,56 0 0 1 -46,-54 V166 a56,56 0 0 1 56,-56 Z">
+                <aapt:attr name="android:fillColor">
+                    <gradient
+                        android:type="linear"
+                        android:startX="0"
+                        android:startY="110"
+                        android:endX="0"
+                        android:endY="402">
+                        <item android:offset="0" android:color="#FFFCF7" />
+                        <item android:offset="1" android:color="#F3E6D4" />
+                    </gradient>
+                </aapt:attr>
+            </path>
+            <path
+                android:fillColor="#B88A5E"
+                android:pathData="M154,164 H288 A8,8 0 0 1 288,180 H154 A8,8 0 0 1 154,164 Z" />
+            <path
+                android:fillColor="#D9BE98"
+                android:pathData="M153,206 H339 A7,7 0 0 1 339,220 H153 A7,7 0 0 1 153,206 Z" />
+            <path
+                android:fillColor="#D9BE98"
+                android:pathData="M153,246 H263 A7,7 0 0 1 263,260 H153 A7,7 0 0 1 153,246 Z" />
+        </group>
+
+        <!-- pencil -->
+        <group
+            android:translateX="290"
+            android:translateY="262"
+            android:rotation="-45">
+            <path
+                android:fillColor="#F3E2C8"
+                android:pathData="M0,0 L50,-23 L50,23 Z" />
+            <path
+                android:fillColor="#3B2414"
+                android:pathData="M0,0 L17,-7.8 L17,7.8 Z" />
+            <path
+                android:fillColor="#E49843"
+                android:pathData="M50,-23 H192 V23 H50 Z" />
+            <path
+                android:fillColor="#1A000000"
+                android:pathData="M50,-7 H192 V7 H50 Z" />
+        </group>
     </group>
 </vector>
