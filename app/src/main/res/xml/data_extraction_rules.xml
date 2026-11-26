@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: no cloud backup (notes never leave the device through Google
+     Drive); local device-to-device transfer still carries the database. -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="database" path="." />
+        <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
