@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +54,8 @@ fun MessageBubble(
     message: Message,
     bubbleColor: Color = MaterialTheme.chatColors.bubbleOutgoing,
     hasThread: Boolean = false,
+    /** Non-null when the thread is nested below the message: the arrow shows whether it is open. */
+    threadExpanded: Boolean? = null,
     checklist: Boolean = false,
     onToggleChecked: () -> Unit = {},
     onEdit: () -> Unit,
@@ -172,8 +176,12 @@ fun MessageBubble(
                 Spacer(modifier = Modifier.width(3.dp))
                 IconButton(onClick = onOpenThread, modifier = Modifier.size(32.dp)) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = "Open thread",
+                        imageVector = when (threadExpanded) {
+                            null -> Icons.AutoMirrored.Filled.ArrowForward
+                            true -> Icons.Filled.KeyboardArrowDown
+                            false -> Icons.AutoMirrored.Filled.KeyboardArrowRight
+                        },
+                        contentDescription = if (threadExpanded == null) "Open thread" else "Show or hide thread",
                         tint = MaterialTheme.chatColors.secondaryText
                     )
                 }

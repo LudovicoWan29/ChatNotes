@@ -37,6 +37,9 @@ class ChatViewModel(
     val messages: StateFlow<List<Message>> = repository.observeMessages(chatId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val messageTree: StateFlow<List<com.chatnotes.app.data.MessageNode>> = repository.observeMessageTree(chatId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val threadReplyCounts: StateFlow<Map<Long, Int>> = repository.observeThreadSummaries(chatId)
         .map { summaries -> summaries.associate { it.messageId to it.replyCount } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
@@ -124,13 +127,13 @@ class ChatViewModel(
         viewModelScope.launch { repository.renameChat(chatId, trimmed) }
     }
 
-    fun clearMessages() {
-        viewModelScope.launch { repository.clearMessages(chatId) }
-    }
     fun convertToChecklist() {
         viewModelScope.launch { repository.convertNoteToChecklist(chatId) }
     }
 
+    fun clearMessages() {
+        viewModelScope.launch { repository.clearMessages(chatId) }
+    }
 
     fun deleteChatAndNotify(onDeleted: () -> Unit) {
         viewModelScope.launch {

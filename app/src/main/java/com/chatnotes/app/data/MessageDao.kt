@@ -16,6 +16,24 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY sortOrder ASC, id ASC")
     suspend fun getMessages(chatId: Long): List<Message>
 
+    /** Messages of a chat and of all its nested threads, each with the message its chat is a thread of. */
+    @Query(
+        """
+        WITH RECURSIVE tree(id) AS (
+            SELECT :chatId
+            UNION ALL
+            SELECT c.id FROM chats c
+            JOIN messages pm ON c.parentMessageId = pm.id
+            JOIN tree t ON pm.chatId = t.id
+        )
+        SELECT m.*, c.parentMessageId AS threadOwnerId
+        FROM messages m JOIN chats c ON c.id = m.chatId
+        WHERE m.chatId IN (SELECT id FROM tree)
+        ORDER BY m.sortOrder ASC, m.id ASC
+        """
+    )
+    fun observeMessageTree(chatId: Long): Flow<List<MessageNode>>
+
     @Query("SELECT * FROM messages WHERE id = :messageId")
     suspend fun getMessage(messageId: Long): Message?
 
@@ -43,3 +61,9 @@ interface MessageDao {
     @Query("UPDATE messages SET checked = :checked WHERE id = :messageId")
     suspend fun setChecked(messageId: Long, checked: Boolean)
 }
+
+
+data class MessageNode(
+    @androidx.room.Embedded val message: Message,
+    val threadOwnerId: Long?
+)

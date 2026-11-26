@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.MoreVert
@@ -137,11 +139,25 @@ fun ChatScreen(
     fun notifyThreadIncomplete() {
         Toast.makeText(context, "Check all the items in its thread first", Toast.LENGTH_SHORT).show()
     }
+    val messageTree by viewModel.messageTree.collectAsState()
+    val prefs = remember { context.getSharedPreferences("app_prefs", android.content.Context.MODE_PRIVATE) }
+    // Message ids are unique across chats, so one saved set covers every checklist.
+    var collapsedIds by remember {
+        mutableStateOf(
+            prefs.getStringSet("checklist_collapsed_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        )
+    }
+    fun updateCollapsed(ids: Set<Long>) {
+        collapsedIds = ids
+        prefs.edit().putStringSet("checklist_collapsed_ids", ids.map { it.toString() }.toSet()).apply()
+    }
+    var unifiedThreads by remember { mutableStateOf(prefs.getBoolean("checklist_unified_threads", true)) }
     val threadReplyCounts by viewModel.threadReplyCounts.collectAsState()
     val originChatTitle by viewModel.originChatTitle.collectAsState()
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showConvertConfirm by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Message?>(null) }
@@ -157,7 +173,6 @@ fun ChatScreen(
     fun toggleSelected(id: Long) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
-    var showConvertConfirm by remember { mutableStateOf(false) }
     /** "Select" from a message's long-press menu: starts the selection, or adds to / removes from it. */
     fun selectFromMenu(id: Long) {
         isSelectMode = true
@@ -297,6 +312,17 @@ fun ChatScreen(
                             onClick = { showDeleteSelectedConfirm = true }
                         ) { Icon(Icons.Filled.Delete, contentDescription = "Delete selected") }
                     } else {
+                    if (isChecklist) {
+                        IconButton(onClick = {
+                            unifiedThreads = !unifiedThreads
+                            prefs.edit().putBoolean("checklist_unified_threads", unifiedThreads).apply()
+                        }) {
+                            Icon(
+                                if (unifiedThreads) Icons.Filled.AccountTree else Icons.Filled.UnfoldMore,
+                                contentDescription = if (unifiedThreads) "Show threads in separate views" else "Show threads nested below items"
+                            )
+                        }
+                    }
                     IconButton(onClick = { onGoBackHome() }) {
                         Icon(Icons.Filled.Home, contentDescription = "Home")
                     }
@@ -318,6 +344,13 @@ fun ChatScreen(
                             enabled = messages.size >= 2,
                             onClick = { menuExpanded = false; workingMessages = messages; isMoveMode = true }
                         )
+                        if (!isChecklist && !isTable) {
+                            DropdownMenuItem(
+                                text = { Text("Convert to checklist", color = MaterialTheme.chatColors.primaryText) },
+                                enabled = messages.isNotEmpty(),
+                                onClick = { menuExpanded = false; showConvertConfirm = true }
+                            )
+                        }
                         DropdownMenuItem(text = { Text("Clear messages", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showClearConfirm = true })
                         DropdownMenuItem(text = { Text("Delete chat", color = MaterialTheme.chatColors.primaryText) }, onClick = { menuExpanded = false; showDeleteConfirm = true })
                     }
@@ -344,13 +377,6 @@ fun ChatScreen(
                 }
             } else if (isTable) {
                 Row(
-                        if (!isChecklist && !isTable) {
-                            DropdownMenuItem(
-                                text = { Text("Convert to checklist", color = MaterialTheme.chatColors.primaryText) },
-                                enabled = messages.isNotEmpty(),
-                                onClick = { menuExpanded = false; showConvertConfirm = true }
-                            )
-                        }
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -534,74 +560,81 @@ fun ChatScreen(
                 } else {
                     val uncheckedMessages = if (isChecklist) messages.filter { !it.checked } else messages
                     val checkedMessages = if (isChecklist) messages.filter { it.checked } else emptyList()
+                    @Composable
+                    fun Bubble(message: Message, depth: Int) {
+                        val nested = depth > 0
+                        MessageBubble(
+                            message = message,
+                            modifier = Modifier.padding(start = 20.dp * depth, top = 3.dp, bottom = 3.dp),
+                            hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
+                            threadExpanded = if (isChecklist && unifiedThreads) message.id !in collapsedIds else null,
+                            checklist = isChecklist,
+                            onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
+                            onEdit = { editTarget = message },
+                            onDelete = { deleteMessageTarget = message },
+                            onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
+                            onOpenThread = {
+                                if (isChecklist && unifiedThreads) {
+                                    updateCollapsed(if (message.id in collapsedIds) collapsedIds - message.id else collapsedIds + message.id)
+                                } else {
+                                    viewModel.openThread(message) { threadId -> onOpenThread(threadId) }
+                                }
+                            },
+                            selectionMode = isSelectMode,
+                            selected = message.id in selectedIds,
+                            onSelectToggle = { toggleSelected(message.id) },
+                            onMoveToThread = if (messages.size > 1 && !nested) {
+                                { moveMessageTarget = message }
+                            } else {
+                                null
+                            },
+                            onSelect = { selectFromMenu(message.id) }
+                        )
+                    }
+                    // Unified view: every item followed by its thread's items, indented.
+                    val unifiedEntries: Pair<List<Pair<Message, Int>>, List<Pair<Message, Int>>> = remember(messageTree, currentChat.id, unifiedThreads, isChecklist, collapsedIds) {
+                        if (!(isChecklist && unifiedThreads)) emptyList<Pair<Message, Int>>() to emptyList() else {
+                            val byOwner = messageTree.filter { it.message.chatId != currentChat.id }
+                                .groupBy { it.threadOwnerId }
+                            fun flatten(m: Message, depth: Int, out: MutableList<Pair<Message, Int>>) {
+                                out += m to depth
+                                if (m.id in collapsedIds) return
+                                val kids = byOwner[m.id].orEmpty().map { it.message }
+                                (kids.filter { !it.checked } + kids.filter { it.checked }).forEach { flatten(it, depth + 1, out) }
+                            }
+                            val roots = messageTree.filter { it.message.chatId == currentChat.id }.map { it.message }
+                            fun section(list: List<Message>) = mutableListOf<Pair<Message, Int>>().also { out -> list.forEach { flatten(it, 0, out) } }
+                            section(roots.filter { !it.checked }) to section(roots.filter { it.checked })
+                        }
+                    }
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
-                        items(uncheckedMessages, key = { it.id }) { message ->
-                            MessageBubble(
-                                message = message,
-                                modifier = Modifier.padding(vertical = 3.dp),
-                                hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
-                                checklist = isChecklist,
-                                onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
-                                onEdit = { editTarget = message },
-                                onDelete = { deleteMessageTarget = message },
-                                onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
-                                onOpenThread = {
-                                    viewModel.openThread(message) { threadId ->
-                                        onOpenThread(
-                                            threadId
-                                        )
-                                    }
-                                },
-                                selectionMode = isSelectMode,
-                                selected = message.id in selectedIds,
-                                onSelectToggle = { toggleSelected(message.id) },
-                                onMoveToThread = if (messages.size > 1) {
-                                    { moveMessageTarget = message }
-                                } else {
-                                    null
-                                },
-                                onSelect = { selectFromMenu(message.id) }
-                            )
-                        }
-                        if (checkedMessages.isNotEmpty() && uncheckedMessages.isNotEmpty()) {
-                            item(key = "checked-divider") {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    color = MaterialTheme.chatColors.secondaryText.copy(alpha = 0.4f)
-                                )
+                        if (isChecklist && unifiedThreads) {
+                            val (open, done) = unifiedEntries
+                            items(open, key = { it.first.id }) { Bubble(it.first, it.second) }
+                            if (open.isNotEmpty() && done.isNotEmpty()) {
+                                item(key = "checked-divider") {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        color = MaterialTheme.chatColors.secondaryText.copy(alpha = 0.4f)
+                                    )
+                                }
                             }
-                        }
-                        items(checkedMessages, key = { it.id }) { message ->
-                            MessageBubble(
-                                message = message,
-                                modifier = Modifier.padding(vertical = 3.dp),
-                                hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
-                                checklist = isChecklist,
-                                onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
-                                onEdit = { editTarget = message },
-                                onDelete = { deleteMessageTarget = message },
-                                onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
-                                onOpenThread = {
-                                    viewModel.openThread(message) { threadId ->
-                                        onOpenThread(
-                                            threadId
-                                        )
-                                    }
-                                },
-                                selectionMode = isSelectMode,
-                                selected = message.id in selectedIds,
-                                onSelectToggle = { toggleSelected(message.id) },
-                                onMoveToThread = if (messages.size > 1) {
-                                    { moveMessageTarget = message }
-                                } else {
-                                    null
-                                },
-                                onSelect = { selectFromMenu(message.id) }
-                            )
+                            items(done, key = { it.first.id }) { Bubble(it.first, it.second) }
+                        } else {
+                            items(uncheckedMessages, key = { it.id }) { Bubble(it, 0) }
+                            if (checkedMessages.isNotEmpty() && uncheckedMessages.isNotEmpty()) {
+                                item(key = "checked-divider") {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        color = MaterialTheme.chatColors.secondaryText.copy(alpha = 0.4f)
+                                    )
+                                }
+                            }
+                            items(checkedMessages, key = { it.id }) { Bubble(it, 0) }
                         }
                     }
                 }
@@ -783,6 +816,18 @@ fun ChatScreen(
         )
     }
 
+    if (showConvertConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConvertConfirm = false },
+            title = { Text("Convert to checklist?") },
+            text = { Text("Every message becomes an unchecked checklist item.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.convertToChecklist(); showConvertConfirm = false }) { Text("Convert") }
+            },
+            dismissButton = { TextButton(onClick = { showConvertConfirm = false }) { Text("Cancel") } }
+        )
+    }
+
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
@@ -810,15 +855,3 @@ fun ChatScreen(
         )
     }
 }
-    if (showConvertConfirm) {
-        AlertDialog(
-            onDismissRequest = { showConvertConfirm = false },
-            title = { Text("Convert to checklist?") },
-            text = { Text("Every message becomes an unchecked checklist item.") },
-            confirmButton = {
-                TextButton(onClick = { viewModel.convertToChecklist(); showConvertConfirm = false }) { Text("Convert") }
-            },
-            dismissButton = { TextButton(onClick = { showConvertConfirm = false }) { Text("Cancel") } }
-        )
-    }
-

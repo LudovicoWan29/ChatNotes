@@ -144,6 +144,8 @@ class NotesRepository(
 
     fun observeMessages(chatId: Long): Flow<List<Message>> = messageDao.observeMessages(chatId)
 
+    fun observeMessageTree(chatId: Long) = messageDao.observeMessageTree(chatId)
+
     fun observeThreadSummaries(chatId: Long): Flow<List<ThreadSummary>> = chatDao.observeThreadSummaries(chatId)
 
     suspend fun getChat(chatId: Long): Chat? = chatDao.getChat(chatId)
@@ -500,8 +502,6 @@ class NotesRepository(
 
     suspend fun deleteMessage(message: Message) = messageDao.delete(message)
 
-    suspend fun setMessageChecked(messageId: Long, checked: Boolean) = messageDao.setChecked(messageId, checked)
-
     /** Turns a plain note into a checklist: every message becomes an unchecked item, threads included. */
     suspend fun convertNoteToChecklist(chatId: Long): Unit = appDatabase.withTransaction {
         val chat = chatDao.getChat(chatId) ?: return@withTransaction
@@ -512,6 +512,8 @@ class NotesRepository(
             chatDao.getThreadForMessage(message.id)?.let { convertNoteToChecklist(it.id) }
         }
     }
+
+    suspend fun setMessageChecked(messageId: Long, checked: Boolean) = messageDao.setChecked(messageId, checked)
 
     /**
      * Checks or unchecks a checklist item. An item with a thread can only be checked once every
