@@ -127,6 +127,10 @@ class ChatViewModel(
     fun clearMessages() {
         viewModelScope.launch { repository.clearMessages(chatId) }
     }
+    fun convertToChecklist() {
+        viewModelScope.launch { repository.convertNoteToChecklist(chatId) }
+    }
+
 
     fun deleteChatAndNotify(onDeleted: () -> Unit) {
         viewModelScope.launch {

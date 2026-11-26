@@ -502,6 +502,17 @@ class NotesRepository(
 
     suspend fun setMessageChecked(messageId: Long, checked: Boolean) = messageDao.setChecked(messageId, checked)
 
+    /** Turns a plain note into a checklist: every message becomes an unchecked item, threads included. */
+    suspend fun convertNoteToChecklist(chatId: Long): Unit = appDatabase.withTransaction {
+        val chat = chatDao.getChat(chatId) ?: return@withTransaction
+        if (chat.type != ChatType.NOTE) return@withTransaction
+        chatDao.update(chat.copy(type = ChatType.CHECKLIST))
+        messageDao.getMessages(chatId).forEach { message ->
+            if (message.checked) messageDao.setChecked(message.id, false)
+            chatDao.getThreadForMessage(message.id)?.let { convertNoteToChecklist(it.id) }
+        }
+    }
+
     /**
      * Checks or unchecks a checklist item. An item with a thread can only be checked once every
      * item in that thread is checked (nested threads are covered by the same rule, one level at a

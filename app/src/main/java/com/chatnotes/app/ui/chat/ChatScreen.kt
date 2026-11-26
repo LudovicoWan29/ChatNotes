@@ -157,6 +157,7 @@ fun ChatScreen(
     fun toggleSelected(id: Long) {
         selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id
     }
+    var showConvertConfirm by remember { mutableStateOf(false) }
     /** "Select" from a message's long-press menu: starts the selection, or adds to / removes from it. */
     fun selectFromMenu(id: Long) {
         isSelectMode = true
@@ -343,6 +344,13 @@ fun ChatScreen(
                 }
             } else if (isTable) {
                 Row(
+                        if (!isChecklist && !isTable) {
+                            DropdownMenuItem(
+                                text = { Text("Convert to checklist", color = MaterialTheme.chatColors.primaryText) },
+                                enabled = messages.isNotEmpty(),
+                                onClick = { menuExpanded = false; showConvertConfirm = true }
+                            )
+                        }
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
@@ -802,3 +810,15 @@ fun ChatScreen(
         )
     }
 }
+    if (showConvertConfirm) {
+        AlertDialog(
+            onDismissRequest = { showConvertConfirm = false },
+            title = { Text("Convert to checklist?") },
+            text = { Text("Every message becomes an unchecked checklist item.") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.convertToChecklist(); showConvertConfirm = false }) { Text("Convert") }
+            },
+            dismissButton = { TextButton(onClick = { showConvertConfirm = false }) { Text("Cancel") } }
+        )
+    }
+
