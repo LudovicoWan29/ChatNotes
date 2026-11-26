@@ -1,0 +1,25 @@
+Chat Notes is a private notebook that works like a chat with yourself. Jot down thoughts, to-dos and tables as quick messages, organized in threads and folders.
+
+<b>Features</b>
+• Chat-style notes: type a message as you were using a messaging app like Whatsapp
+• Threads: nest messages inside other messages
+• Three note types: message-notes, checklists and tables
+• Folders and tags to keep things organized
+• Export and Backup (also single-chat import/export)
+• Paste a URL and markdown links are rendered
+• Multi-selection to archive, export or delete several chats at once
+• Light and dark themes
+• Kotlin native: lightweight and fast
+
+<b>Privacy</b>
+• 100% offline: no account, no internet access, no tracking, no ads
+• All data stays on your device
+
+<b>Beta</b>
+This is an early beta release. Please report bugs and ideas on the issue tracker.
+Keep in mind that the author wants to maintain this as a simple and fast app, not a complete one like Obsidian.
+
+<b>AI Disclaimer</b>
+This app has been developed with a strong help from Claude Code. The author is a professional software engineer.
+
+Free software, licensed under GPL-3.0.
