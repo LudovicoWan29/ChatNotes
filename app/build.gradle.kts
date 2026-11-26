@@ -11,7 +11,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.chatnotes.app"
+        applicationId = "io.github.ludovicowan29.chatnotes"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
