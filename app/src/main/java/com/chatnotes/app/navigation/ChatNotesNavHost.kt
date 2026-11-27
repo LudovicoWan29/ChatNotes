@@ -16,6 +16,8 @@ import com.chatnotes.app.ui.chat.ChatViewModel
 import com.chatnotes.app.ui.chatlist.ChatListScreen
 import com.chatnotes.app.ui.chatlist.ChatListViewModel
 import com.chatnotes.app.ui.about.AboutScreen
+import com.chatnotes.app.ui.about.LicenseScreen
+import com.chatnotes.app.ui.about.LicensesScreen
 import com.chatnotes.app.ui.ManageTagsViewModelFactory
 import com.chatnotes.app.ui.tags.ManageTagsScreen
 import com.chatnotes.app.ui.tags.ManageTagsViewModel
@@ -24,6 +26,8 @@ private object Routes {
     const val CHAT_LIST = "chatList"
     const val CHAT = "chat/{chatId}"
     const val ABOUT = "about"
+    const val LICENSE = "license"
+    const val LIBRARIES = "libraries"
     const val MANAGE_TAGS = "manageTags"
     const val FOLDER = "folder/{folderId}"
     const val ARCHIVED = "archived?type={type}"
@@ -121,7 +125,18 @@ fun ChatNotesNavHost(
             ManageTagsScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
         }
         composable(Routes.ABOUT) {
-            AboutScreen(onBack = { navController.popBackStack() }, onShowIntro = onShowIntro)
+            AboutScreen(
+                onBack = { navController.popBackStack() },
+                onShowIntro = onShowIntro,
+                onOpenLicense = { navController.navigate(Routes.LICENSE) },
+                onOpenLibraries = { navController.navigate(Routes.LIBRARIES) }
+            )
+        }
+        composable(Routes.LICENSE) {
+            LicenseScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Routes.LIBRARIES) {
+            LicensesScreen(onBack = { navController.popBackStack() })
         }
     }
 }
