@@ -21,3 +21,10 @@ tools/screenshots/take_screenshots.py     # dark theme by default, --light for l
 It only runs on serials starting with `emulator-` (so a connected phone is never touched).
 The UI is found by visible labels, so if you rename a label in the app, adjust the steps in
 `main()`. Edit `make_mock_backup.py` to change the demo content.
+
+## Feature graphic
+
+`make_feature_graphic.sh` builds the 1024x500 banner
+(`fastlane/.../images/featureGraphic.png`) from screenshots 3 and 4 (the swipe, then the
+thread it opens). It needs ImageMagick 7 and the Noto Sans font; re-run it after
+`take_screenshots.py` so the banner follows the app's look.
