@@ -14,19 +14,21 @@
 
 ## Screenshots
 
-<!--
-Add screenshots to fastlane/metadata/android/en-US/images/phoneScreenshots/
-(1.png, 2.png, ...), then uncomment and adjust the row below.
+<p align="center">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="23%" alt="Screenshot 1">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="23%" alt="Screenshot 2">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="23%" alt="Screenshot 3">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="23%" alt="Screenshot 4">
+</p>
 
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="22%">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="22%">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="22%">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.png" width="22%">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="23%" alt="Screenshot 5">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" width="23%" alt="Screenshot 6">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" width="23%" alt="Screenshot 7">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" width="23%" alt="Screenshot 8">
 </p>
--->
 
-_Screenshots coming soon._
+The screenshots are generated automatically, see [tools/screenshots](tools/screenshots).
 
 ## Features
 
