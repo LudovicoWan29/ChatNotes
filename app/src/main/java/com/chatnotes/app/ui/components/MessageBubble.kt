@@ -31,10 +31,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,8 +55,12 @@ fun MessageBubble(
     message: Message,
     bubbleColor: Color = MaterialTheme.chatColors.bubbleOutgoing,
     hasThread: Boolean = false,
+    /** Number of messages inside the thread, shown next to the arrow. */
+    threadCount: Int = 0,
     /** Non-null when the thread is nested below the message: the arrow shows whether it is open. */
     threadExpanded: Boolean? = null,
+    /** Small muted line under a checklist item (e.g. the item its thread belongs to). */
+    caption: String? = null,
     checklist: Boolean = false,
     onToggleChecked: () -> Unit = {},
     onEdit: () -> Unit,
@@ -63,6 +68,9 @@ fun MessageBubble(
     onCopy: () -> Unit,
     onOpenThread: () -> Unit,
     onMoveToThread: (() -> Unit)? = null,
+    onMoveToNewChat: (() -> Unit)? = null,
+    /** Menu entry "Reply in thread"; defaults to [onOpenThread]. */
+    onReplyInThread: (() -> Unit)? = null,
     /** Adds the message to the selection (or removes it, if already selected). */
     onSelect: () -> Unit = {},
     selectionMode: Boolean = false,
@@ -72,7 +80,7 @@ fun MessageBubble(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     // Not the theme primary: in dark mode it equals the bubble color and the link would vanish.
-    val linkColor = if (MaterialTheme.chatColors.primaryText.luminance() > 0.5f) Color(0xFF8AB4F8) else Color(0xFF0B57D0)
+    val linkColor = if (MaterialTheme.chatColors.primaryText.luminance() > 0.5f) Color(0xFFF0B46A) else Color(0xFF8A4B12)
     val linkText = remember(message.text, linkColor) { linkifiedText(message.text, linkColor) }
     val maxBubbleWidth = LocalConfiguration.current.screenWidthDp.dp * 0.8f
 
@@ -113,6 +121,7 @@ fun MessageBubble(
                         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 32.dp) {
                             Checkbox(checked = message.checked, onCheckedChange = { onToggleChecked() })
                         }
+                        Column(modifier = Modifier.weight(1f)) {
                         LinkText(
                             text = linkText,
                             style = MaterialTheme.typography.bodyLarge,
@@ -123,9 +132,18 @@ fun MessageBubble(
                             } else {
                                 MaterialTheme.chatColors.primaryText
                             },
-                            textDecoration = if (message.checked) TextDecoration.LineThrough else TextDecoration.None,
-                            modifier = Modifier.weight(1f)
+                            textDecoration = if (message.checked) TextDecoration.LineThrough else TextDecoration.None
                         )
+                        if (caption != null) {
+                            Text(
+                                text = caption,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.chatColors.secondaryText,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                        }
                     }
                 } else {
                     Column(
@@ -155,11 +173,16 @@ fun MessageBubble(
                         onClick = { menuExpanded = false; onSelect() })
                     DropdownMenuItem(
                         text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
-                        onClick = { menuExpanded = false; onOpenThread() })
+                        onClick = { menuExpanded = false; (onReplyInThread ?: onOpenThread)() })
                     if (onMoveToThread != null) {
                         DropdownMenuItem(
                             text = { Text("Move into a thread…", color = MaterialTheme.chatColors.primaryText) },
                             onClick = { menuExpanded = false; onMoveToThread() })
+                    }
+                    if (onMoveToNewChat != null) {
+                        DropdownMenuItem(
+                            text = { Text("Move to new chat", color = MaterialTheme.chatColors.primaryText) },
+                            onClick = { menuExpanded = false; onMoveToNewChat() })
                     }
                     DropdownMenuItem(
                         text = { Text("Copy", color = MaterialTheme.chatColors.primaryText) },
@@ -174,12 +197,19 @@ fun MessageBubble(
             } // Box
             if (hasThread) {
                 Spacer(modifier = Modifier.width(3.dp))
+                if (threadCount > 0) {
+                    Text(
+                        text = threadCount.toString(),
+                        color = MaterialTheme.chatColors.secondaryText,
+                        fontSize = 13.sp
+                    )
+                }
                 IconButton(onClick = onOpenThread, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = when (threadExpanded) {
                             null -> Icons.AutoMirrored.Filled.ArrowForward
-                            true -> Icons.Filled.KeyboardArrowDown
-                            false -> Icons.AutoMirrored.Filled.KeyboardArrowRight
+                            true -> Icons.Filled.KeyboardArrowUp
+                            false -> Icons.Filled.KeyboardArrowDown
                         },
                         contentDescription = if (threadExpanded == null) "Open thread" else "Show or hide thread",
                         tint = MaterialTheme.chatColors.secondaryText

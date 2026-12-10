@@ -17,7 +17,12 @@ import com.chatnotes.app.export.ExportRequest
 import com.chatnotes.app.export.suggestedFileName
 import com.chatnotes.app.repository.NotesRepository
 import com.chatnotes.app.ui.theme.AvatarPalette
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +41,12 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.random.Random
 
+/** How long the Undo button stays available after an archive or delete. */
+const val UNDO_WINDOW_MS = 5000L
+
+/** Outlives any ViewModel, so a deletion waiting for its undo window still happens if the screen closes. */
+private val commitScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
 private fun randomAvatarColorIndex(): Int = Random.nextInt(AvatarPalette.size)
 
 class ChatListViewModel(
@@ -45,6 +56,10 @@ class ChatListViewModel(
     /** Null = the main list (every note); otherwise only the notes added to that folder. */
     val folderId: Long? = null
 ) : ViewModel() {
+
+    /** Chats / folders whose deletion is waiting out the undo window: hidden from the lists already. */
+    private val pendingChatIds = MutableStateFlow(emptySet<Long>())
+    private val pendingFolderIds = MutableStateFlow(emptySet<Long>())
 
     private val searchQuery = MutableStateFlow("")
     private val typeFilter = MutableStateFlow(initialTypeFilter)
@@ -59,18 +74,20 @@ class ChatListViewModel(
         .flatMapLatest { (query, type, folders) ->
             if (folders) flowOf(emptyList()) else repository.observeChatList(query, archived, type, folderId)
         }
+        .combine(pendingChatIds) { list, pending -> if (pending.isEmpty()) list else list.filter { it.id !in pending } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val selectedTypeFilter: StateFlow<String?> = typeFilter
 
     /** Folders are only listed on the root screen's Folders tab. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val folders: StateFlow<List<FolderListItem>> = if (folderId == null && !archived) {
+    val folders: StateFlow<List<FolderListItem>> = (if (folderId == null && !archived) {
         combine(searchQuery, _showFolders) { query, show -> query to show }
             .flatMapLatest { (query, show) -> if (show) repository.observeFolderList(query) else flowOf(emptyList()) }
     } else {
         flowOf(emptyList())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }).combine(pendingFolderIds) { list, pending -> if (pending.isEmpty()) list else list.filter { it.id !in pending } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /** The folder being viewed (null on the root and archived screens). */
     val currentFolder: StateFlow<Folder?> = (folderId?.let { repository.observeFolder(it) } ?: flowOf(null))
@@ -203,6 +220,10 @@ class ChatListViewModel(
         }
     }
 
+    fun deleteFolders(folderIds: List<Long>, deleteNotes: Boolean) {
+        viewModelScope.launch { folderIds.forEach { repository.deleteFolder(it, deleteNotes) } }
+    }
+
     fun moveChatToFolder(chatId: Long, folderId: Long?) {
         viewModelScope.launch { repository.moveChatToFolder(chatId, folderId) }
     }
@@ -247,6 +268,82 @@ class ChatListViewModel(
 
     fun deleteChats(ids: List<Long>) {
         viewModelScope.launch { repository.deleteChats(ids) }
+    }
+
+    // ---- Undo ---------------------------------------------------------------------------
+    /** A message with an Undo action, shown for [UNDO_WINDOW_MS] by the screen. */
+    class UndoEvent(val message: String, val onUndo: () -> Unit)
+
+    private val undoChannel = Channel<UndoEvent>(Channel.BUFFERED)
+    val undoEvents: Flow<UndoEvent> = undoChannel.receiveAsFlow()
+
+    private var pendingJob: Job? = null
+    private var pendingCommit: (suspend () -> Unit)? = null
+
+    private fun countText(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+
+    /** Archives (or unarchives) now; Undo puts them back. */
+    fun archiveWithUndo(ids: List<Long>, archived: Boolean) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch { repository.archiveChats(ids, archived) }
+        val what = countText(ids.size, "chat", "chats")
+        undoChannel.trySend(
+            UndoEvent("$what ${if (archived) "archived" else "unarchived"}") { archiveChats(ids, !archived) }
+        )
+    }
+
+    fun deleteChatsWithUndo(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        scheduleDelete(ids.toSet(), emptySet(), countText(ids.size, "chat", "chats") + " deleted") {
+            repository.deleteChats(ids)
+        }
+    }
+
+    fun deleteFoldersWithUndo(folderIds: List<Long>, deleteNotes: Boolean) {
+        if (folderIds.isEmpty()) return
+        scheduleDelete(emptySet(), folderIds.toSet(), countText(folderIds.size, "folder", "folders") + " deleted") {
+            folderIds.forEach { repository.deleteFolder(it, deleteNotes) }
+        }
+    }
+
+    /**
+     * Hides the items at once and really deletes them after the undo window. The timer lives outside
+     * the ViewModel's scope, so leaving the screen does not cancel the deletion.
+     */
+    private fun scheduleDelete(chatIds: Set<Long>, folderIds: Set<Long>, message: String, commit: suspend () -> Unit) {
+        flushPendingDelete()
+        pendingChatIds.value = chatIds
+        pendingFolderIds.value = folderIds
+        pendingCommit = commit
+        pendingJob = commitScope.launch {
+            delay(UNDO_WINDOW_MS + 500)
+            finishPendingDelete()
+        }
+        undoChannel.trySend(UndoEvent(message) { undoPendingDelete() })
+    }
+
+    private suspend fun finishPendingDelete() {
+        val commit = pendingCommit ?: return
+        pendingCommit = null
+        pendingJob = null
+        commit()
+        pendingChatIds.value = emptySet()
+        pendingFolderIds.value = emptySet()
+    }
+
+    /** A newer operation (or the end of the screen) commits a waiting deletion right away. */
+    fun flushPendingDelete() {
+        if (pendingCommit == null) return
+        pendingJob?.cancel()
+        commitScope.launch { finishPendingDelete() }
+    }
+
+    private fun undoPendingDelete() {
+        pendingJob?.cancel()
+        pendingJob = null
+        pendingCommit = null
+        pendingChatIds.value = emptySet()
+        pendingFolderIds.value = emptySet()
     }
 
     /** One file per chat, saved to a folder the user picks. */
@@ -323,18 +420,7 @@ class ChatListViewModel(
     ) {
         viewModelScope.launch {
             try {
-                val payload = if (content.trimStart().startsWith("{")) {
-                    BackupJson.decodeFromString<BackupPayload>(content)
-                } else {
-                    val chat = MarkdownImporter.parse(
-                        markdown = content,
-                        fallbackTitle = "Imported note",
-                        colorSeed = randomAvatarColorIndex(),
-                        now = System.currentTimeMillis()
-                    ) ?: error("No messages found")
-                    BackupPayload(exportedAt = System.currentTimeMillis(), chats = listOf(chat))
-                }
-                val result = repository.restoreBackup(payload, wipeExisting = false)
+                val result = repository.importChatContent(content, randomAvatarColorIndex())
                 onResult(true, result.imported, result.skipped)
             } catch (e: Exception) {
                 onResult(false, 0, 0)

@@ -1,6 +1,7 @@
 package com.chatnotes.app.ui.about
 
 import android.content.ActivityNotFoundException
+import com.chatnotes.app.ui.components.DialogConfirmButton
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -61,7 +62,7 @@ fun AboutScreen(
             title = { Text("Report a problem", fontWeight = FontWeight.Bold) },
             text = { Text("How would you like to report it?") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     showReportDialog = false
                     uriHandler.openUri(ISSUES_URL)
                 }) { Text("GitHub issues", fontWeight = FontWeight.Bold) }
@@ -111,12 +112,6 @@ fun AboutScreen(
                 InfoDetailRow(title = "Version", value = "v${BuildConfig.VERSION_NAME}")
                 RowDivider()
                 InfoDetailRow(title = "License", value = LICENSE_NAME)
-                RowDivider()
-                InfoDetailRow(
-                    title = "Source code",
-                    value = SOURCE_URL.removePrefix("https://"),
-                    onClick = { uriHandler.openUri(SOURCE_URL) }
-                )
             }
 
             GroupHeader("Links")

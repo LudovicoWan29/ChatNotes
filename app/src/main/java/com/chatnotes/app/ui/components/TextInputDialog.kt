@@ -39,7 +39,7 @@ fun TextInputDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            DialogConfirmButton(
                 onClick = { onConfirm(value) },
                 enabled = value.isNotBlank()
             ) { Text(confirmLabel) }

@@ -130,7 +130,7 @@ fun TagPickerDialog(
                     placeholder = { Text("Search or add tags…") },
                     shape = RoundedCornerShape(28.dp),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.chatColors.primary) },
                     trailingIcon = if (showAdd) {
                         {
                             IconButton(onClick = { creatingName = trimmed }) {
@@ -175,7 +175,7 @@ fun TagPickerDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { DialogConfirmButton(onClick = onDismiss) { Text("Close") } },
         dismissButton = {
             Row {
                 if (onClear != null) {
@@ -291,7 +291,7 @@ fun EditTagDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = trimmed.isNotEmpty() && !duplicate, onClick = { onSave(trimmed, color) }) {
+            DialogConfirmButton(enabled = trimmed.isNotEmpty() && !duplicate, onClick = { onSave(trimmed, color) }) {
                 Text("Save")
             }
         },
@@ -311,7 +311,7 @@ fun EditTagDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete tag?") },
             text = { Text("\"${tag.name}\" will be removed from all chats.") },
-            confirmButton = { TextButton(onClick = onDelete) { Text("Delete") } },
+            confirmButton = { DialogConfirmButton(onClick = onDelete) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
         )
     }

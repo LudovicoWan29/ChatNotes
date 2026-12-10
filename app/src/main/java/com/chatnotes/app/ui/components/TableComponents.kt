@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.chatnotes.app.data.TableColumn
 import com.chatnotes.app.data.TableColumnType
 import com.chatnotes.app.data.TableSort
@@ -102,11 +103,14 @@ fun TableDataRow(
     cells: List<String>,
     columns: List<TableColumn>,
     hasThread: Boolean,
+    /** Number of messages inside the thread, shown next to the arrow. */
+    threadCount: Int = 0,
     onEdit: () -> Unit,
     onOpenThread: () -> Unit,
     onDelete: () -> Unit,
     /** Adds the row to the selection (or removes it, if already selected). */
     onSelect: () -> Unit = {},
+    onMoveToNewChat: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
@@ -142,6 +146,14 @@ fun TableDataRow(
                 )
             }
             if (hasThread) {
+                if (threadCount > 0) {
+                    Text(
+                        text = threadCount.toString(),
+                        color = MaterialTheme.chatColors.secondaryText,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(end = 2.dp)
+                    )
+                }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                     contentDescription = "Open thread",
@@ -172,6 +184,12 @@ fun TableDataRow(
                 text = { Text("Reply in thread", color = MaterialTheme.chatColors.primaryText) },
                 onClick = { menuExpanded = false; onOpenThread() }
             )
+            if (onMoveToNewChat != null) {
+                DropdownMenuItem(
+                    text = { Text("Move to new chat", color = MaterialTheme.chatColors.primaryText) },
+                    onClick = { menuExpanded = false; onMoveToNewChat() }
+                )
+            }
             DropdownMenuItem(
                 text = { Text("Delete", color = MaterialTheme.chatColors.primaryText) },
                 onClick = { menuExpanded = false; onDelete() }

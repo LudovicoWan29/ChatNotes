@@ -74,13 +74,14 @@ fun IntroScreen(onStartDemo: () -> Unit, onSkip: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = "Every note is a conversation: write a line, send it, and it becomes a message. " +
-                    "Everything stays on your device.\n\nLet's take a quick hands-on tour.",
+                    "Everything stays on your device.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.chatColors.secondaryText,
                 textAlign = TextAlign.Center
             )
         }
 
+        StepDots(current = 0, modifier = Modifier.align(Alignment.CenterHorizontally))
         Button(
             onClick = onStartDemo,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
@@ -88,6 +89,6 @@ fun IntroScreen(onStartDemo: () -> Unit, onSkip: () -> Unit) {
                 containerColor = MaterialTheme.chatColors.primary,
                 contentColor = Color.White
             )
-        ) { Text("Start the demo") }
+        ) { Text("See how it works") }
     }
 }

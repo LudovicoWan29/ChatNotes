@@ -1,6 +1,7 @@
 package com.chatnotes.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,7 +211,7 @@ fun NewChatDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            DialogConfirmButton(
                 onClick = {
                     selectedEmoji?.let {
                         val columns = if (type == ChatType.TABLE) {
@@ -303,12 +304,18 @@ private fun IconPickerDropdown(selectedEmoji: String?, onSelect: (String) -> Uni
             if (selectedEmoji == null) {
                 Text(text = "Icon", color = MaterialTheme.chatColors.primaryText)
             } else {
-                Icon(
-                    imageVector = iconForEmoji(selectedEmoji),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                // Shown like a chat avatar in the list: same circle and icon colours.
+                Box(
+                    modifier = Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.chatColors.iconBackground),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = iconForEmoji(selectedEmoji),
+                        contentDescription = null,
+                        tint = MaterialTheme.chatColors.avatarIcon,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             Icon(
                 imageVector = Icons.Filled.ArrowDropDown,
@@ -348,19 +355,20 @@ private fun IconPickerDropdown(selectedEmoji: String?, onSelect: (String) -> Uni
 
 @Composable
 private fun IconGridOption(option: ChatIconOption, selected: Boolean, onClick: () -> Unit) {
-    val background = if (selected) MaterialTheme.chatColors.bubbleOutgoing else MaterialTheme.chatColors.iconBackground
+    // Same colours as the chat avatars in the list; the chosen one gets an accent ring.
     Box(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(background)
+            .background(MaterialTheme.chatColors.iconBackground)
+            .then(if (selected) Modifier.border(2.dp, MaterialTheme.chatColors.primary, CircleShape) else Modifier)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = option.icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = MaterialTheme.chatColors.avatarIcon
         )
     }
 }

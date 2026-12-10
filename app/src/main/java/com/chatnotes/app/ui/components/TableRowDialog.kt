@@ -128,7 +128,7 @@ fun TableRowDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(values.toList()) }) { Text("Save") }
+            DialogConfirmButton(onClick = { onConfirm(values.toList()) }) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -142,7 +142,7 @@ fun TableRowDialog(
         DatePickerDialog(
             onDismissRequest = { datePickerIndex = null },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
                         values[index] = DateTimeUtils.formatSimpleDate(millis)
                     }

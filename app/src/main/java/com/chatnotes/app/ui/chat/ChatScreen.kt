@@ -1,8 +1,14 @@
 package com.chatnotes.app.ui.chat
 
 import android.widget.Toast
+import com.chatnotes.app.ui.components.DialogConfirmButton
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.animation.AnimatedVisibility
@@ -36,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Description
@@ -49,6 +56,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -151,7 +159,16 @@ fun ChatScreen(
         collapsedIds = ids
         prefs.edit().putStringSet("checklist_collapsed_ids", ids.map { it.toString() }.toSet()).apply()
     }
-    var unifiedThreads by remember { mutableStateOf(prefs.getBoolean("checklist_unified_threads", true)) }
+    // Checklist thread view: NESTED (threads indented below their item), FLAT (all items together) or SEPARATE (one screen per thread).
+    var threadMode by remember {
+        mutableStateOf(
+            prefs.getString("checklist_thread_mode", null)
+                ?: if (prefs.getBoolean("checklist_unified_threads", true)) "NESTED" else "SEPARATE"
+        )
+    }
+    val nestedView = threadMode == "NESTED"
+    val flatView = threadMode == "FLAT"
+    val treeView = nestedView || flatView
     val threadReplyCounts by viewModel.threadReplyCounts.collectAsState()
     val originChatTitle by viewModel.originChatTitle.collectAsState()
 
@@ -162,6 +179,7 @@ fun ChatScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Message?>(null) }
     var deleteMessageTarget by remember { mutableStateOf<Message?>(null) }
+    var moveToNewChatIds by remember { mutableStateOf<Set<Long>?>(null) }
     var moveMessageTarget by remember { mutableStateOf<Message?>(null) }
     var isSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
@@ -244,6 +262,19 @@ fun ChatScreen(
 
     var inputText by rememberSaveable(currentChat.id) { mutableStateOf(currentChat.draftText) }
     var pendingLink by remember { mutableStateOf<PastedUrl?>(null) }
+    // Editing a message reuses the bottom input box; the draft in [inputText] is left untouched.
+    var editValue by remember(editTarget?.id) {
+        val t = editTarget?.text ?: ""
+        mutableStateOf(TextFieldValue(t, TextRange(t.length)))
+    }
+    LaunchedEffect(editTarget?.id) {
+        if (editTarget != null) inputFocusRequester.requestFocus()
+    }
+    LaunchedEffect(isSelectMode, isMoveMode) {
+        if (isSelectMode || isMoveMode) editTarget = null
+    }
+    BackHandler(enabled = editTarget != null) { editTarget = null }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
 
     Scaffold(
         topBar = {
@@ -309,17 +340,29 @@ fun ChatScreen(
                         ) { Icon(Icons.Filled.ContentCopy, contentDescription = "Copy selected") }
                         IconButton(
                             enabled = selectedIds.isNotEmpty(),
+                            onClick = { moveToNewChatIds = selectedIds }
+                        ) { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = "Move to new chat") }
+                        IconButton(
+                            enabled = selectedIds.isNotEmpty(),
                             onClick = { showDeleteSelectedConfirm = true }
                         ) { Icon(Icons.Filled.Delete, contentDescription = "Delete selected") }
                     } else {
                     if (isChecklist) {
                         IconButton(onClick = {
-                            unifiedThreads = !unifiedThreads
-                            prefs.edit().putBoolean("checklist_unified_threads", unifiedThreads).apply()
+                            threadMode = when (threadMode) { "NESTED" -> "FLAT"; "FLAT" -> "SEPARATE"; else -> "NESTED" }
+                            prefs.edit().putString("checklist_thread_mode", threadMode).apply()
                         }) {
                             Icon(
-                                if (unifiedThreads) Icons.Filled.AccountTree else Icons.Filled.UnfoldMore,
-                                contentDescription = if (unifiedThreads) "Show threads in separate views" else "Show threads nested below items"
+                                when (threadMode) {
+                                    "NESTED" -> Icons.Filled.UnfoldMore
+                                    "FLAT" -> Icons.AutoMirrored.Filled.ViewList
+                                    else -> Icons.Filled.AccountTree
+                                },
+                                contentDescription = when (threadMode) {
+                                    "NESTED" -> "Show all items together"
+                                    "FLAT" -> "Show threads in separate views"
+                                    else -> "Show threads nested below items"
+                                }
                             )
                         }
                     }
@@ -387,7 +430,7 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.chatColors.primary,
-                            contentColor = Color.White
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null)
@@ -396,62 +439,98 @@ fun ChatScreen(
                     }
                 }
             } else {
-                TextField(
-                    value = inputText,
-                    onValueChange = { new ->
-                        pendingLink = detectPastedUrl(inputText, new)
-                        inputText = new
-                        viewModel.saveDraft(new)
-                    },
+                val fieldColors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    disabledContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    focusedTextColor = MaterialTheme.chatColors.primaryText,
+                    unfocusedTextColor = MaterialTheme.chatColors.primaryText,
+                    focusedPlaceholderColor = MaterialTheme.chatColors.placeholder,
+                    unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
+                )
+                val editing = editTarget
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
+                ) {
+                    val fieldModifier = Modifier
+                        .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 8.dp)
-                        .heightIn(max = 140.dp)
+                        .heightIn(max = if (editing != null) (screenHeightDp * 0.4f).dp else 140.dp)
                         .focusRequester(inputFocusRequester)
-                        .onGloballyPositioned {
-                            if (messages.isEmpty()) {
-                                inputFocusRequester.requestFocus()
-                            }
-                        },
-                    placeholder = { Text(if (isChecklist) "Add item…" else "Write a note…") },
-                    shape = RoundedCornerShape(22.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        disabledContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                        focusedTextColor = MaterialTheme.chatColors.primaryText,
-                        unfocusedTextColor = MaterialTheme.chatColors.primaryText,
-                        focusedPlaceholderColor = MaterialTheme.chatColors.placeholder,
-                        unfocusedPlaceholderColor = MaterialTheme.chatColors.placeholder
-                    ),
-                    trailingIcon = {
-                        AnimatedVisibility(
-                            visible = inputText.isNotBlank(),
-                            enter = scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
-                            exit = scaleOut() + fadeOut()
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    viewModel.sendMessage(inputText)
-                                    inputText = ""
-                                    viewModel.saveDraft("")
+                    if (editing != null) {
+                        TextField(
+                            value = editValue,
+                            onValueChange = { new ->
+                                pendingLink = detectPastedUrl(editValue.text, new.text)
+                                editValue = new
+                            },
+                            modifier = fieldModifier,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = fieldColors,
+                            trailingIcon = {
+                                IconButton(
+                                    enabled = editValue.text.isNotBlank(),
+                                    onClick = {
+                                        viewModel.editMessage(editing, editValue.text)
+                                        editTarget = null
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = "Save",
+                                        tint = if (editValue.text.isNotBlank()) MaterialTheme.chatColors.primary else MaterialTheme.chatColors.placeholder
+                                    )
                                 }
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "Send",
-                                    tint = MaterialTheme.chatColors.primary
-                                )
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
-                )
+                            },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                        )
+                    } else {
+                        TextField(
+                            value = inputText,
+                            onValueChange = { new ->
+                                pendingLink = detectPastedUrl(inputText, new)
+                                inputText = new
+                                viewModel.saveDraft(new)
+                            },
+                            modifier = fieldModifier.onGloballyPositioned {
+                                if (messages.isEmpty()) {
+                                    inputFocusRequester.requestFocus()
+                                }
+                            },
+                            placeholder = { Text(if (isChecklist) "Add item…" else "Write a note…") },
+                            shape = RoundedCornerShape(22.dp),
+                            colors = fieldColors,
+                            trailingIcon = {
+                                AnimatedVisibility(
+                                    visible = inputText.isNotBlank(),
+                                    enter = scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+                                    exit = scaleOut() + fadeOut()
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.sendMessage(inputText)
+                                            inputText = ""
+                                            viewModel.saveDraft("")
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = "Send",
+                                            tint = MaterialTheme.chatColors.primary
+                                        )
+                                    }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+                        )
+                    }
+                }
             }
         }
     ) { padding ->
@@ -488,6 +567,7 @@ fun ChatScreen(
                                             message = message,
                                             modifier = Modifier.padding(vertical = 2.dp),
                                             hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
+                                            threadCount = threadReplyCounts[message.id] ?: 0,
                                             checklist = isChecklist,
                                             onEdit = {}, onDelete = {}, onCopy = {}, onOpenThread = {}
                                         )
@@ -532,6 +612,7 @@ fun ChatScreen(
                                             cells = decodeTableRow(message.text),
                                             columns = tableColumns,
                                             hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
+                                            threadCount = threadReplyCounts[message.id] ?: 0,
                                             onEdit = { editRowTarget = message },
                                             selectionMode = isSelectMode,
                                             selected = message.id in selectedIds,
@@ -542,6 +623,7 @@ fun ChatScreen(
                                                 }
                                             },
                                             onDelete = { deleteMessageTarget = message },
+                                            onMoveToNewChat = { moveToNewChatIds = setOf(message.id) },
                                             onSelect = { selectFromMenu(message.id) }
                                         )
                                     }
@@ -560,21 +642,30 @@ fun ChatScreen(
                 } else {
                     val uncheckedMessages = if (isChecklist) messages.filter { !it.checked } else messages
                     val checkedMessages = if (isChecklist) messages.filter { it.checked } else emptyList()
+                    // Flat view: the first line of the item each thread entry belongs to.
+                    val parentCaptions: Map<Long, String> = remember(messageTree, currentChat.id) {
+                        val textById = messageTree.associate { it.message.id to it.message.text }
+                        messageTree.filter { it.message.chatId != currentChat.id && it.threadOwnerId != null }
+                            .mapNotNull { n -> textById[n.threadOwnerId]?.let { n.message.id to "↳ " + it.substringBefore('\n') } }
+                            .toMap()
+                    }
                     @Composable
                     fun Bubble(message: Message, depth: Int) {
                         val nested = depth > 0
                         MessageBubble(
                             message = message,
                             modifier = Modifier.padding(start = 20.dp * depth, top = 3.dp, bottom = 3.dp),
-                            hasThread = (threadReplyCounts[message.id] ?: 0) > 0,
-                            threadExpanded = if (isChecklist && unifiedThreads) message.id !in collapsedIds else null,
+                            hasThread = (threadReplyCounts[message.id] ?: 0) > 0 && !flatView,
+                            caption = if (flatView) parentCaptions[message.id] else null,
+                            threadCount = threadReplyCounts[message.id] ?: 0,
+                            threadExpanded = if (isChecklist && nestedView) message.id !in collapsedIds else null,
                             checklist = isChecklist,
                             onToggleChecked = { viewModel.toggleMessageChecked(message, onBlocked = ::notifyThreadIncomplete) },
                             onEdit = { editTarget = message },
                             onDelete = { deleteMessageTarget = message },
                             onCopy = { clipboardManager.setText(AnnotatedString(message.text)) },
                             onOpenThread = {
-                                if (isChecklist && unifiedThreads) {
+                                if (isChecklist && nestedView) {
                                     updateCollapsed(if (message.id in collapsedIds) collapsedIds - message.id else collapsedIds + message.id)
                                 } else {
                                     viewModel.openThread(message) { threadId -> onOpenThread(threadId) }
@@ -588,23 +679,30 @@ fun ChatScreen(
                             } else {
                                 null
                             },
+                            onReplyInThread = { viewModel.openThread(message) { threadId -> onOpenThread(threadId) } },
+                            onMoveToNewChat = { moveToNewChatIds = setOf(message.id) },
                             onSelect = { selectFromMenu(message.id) }
                         )
                     }
                     // Unified view: every item followed by its thread's items, indented.
-                    val unifiedEntries: Pair<List<Pair<Message, Int>>, List<Pair<Message, Int>>> = remember(messageTree, currentChat.id, unifiedThreads, isChecklist, collapsedIds) {
-                        if (!(isChecklist && unifiedThreads)) emptyList<Pair<Message, Int>>() to emptyList() else {
+                    val unifiedEntries: Pair<List<Pair<Message, Int>>, List<Pair<Message, Int>>> = remember(messageTree, currentChat.id, threadMode, isChecklist, collapsedIds) {
+                        if (!(isChecklist && treeView)) emptyList<Pair<Message, Int>>() to emptyList() else {
                             val byOwner = messageTree.filter { it.message.chatId != currentChat.id }
                                 .groupBy { it.threadOwnerId }
                             fun flatten(m: Message, depth: Int, out: MutableList<Pair<Message, Int>>) {
-                                out += m to depth
-                                if (m.id in collapsedIds) return
+                                out += m to (if (flatView) 0 else depth)
+                                if (!flatView && m.id in collapsedIds) return
                                 val kids = byOwner[m.id].orEmpty().map { it.message }
                                 (kids.filter { !it.checked } + kids.filter { it.checked }).forEach { flatten(it, depth + 1, out) }
                             }
                             val roots = messageTree.filter { it.message.chatId == currentChat.id }.map { it.message }
                             fun section(list: List<Message>) = mutableListOf<Pair<Message, Int>>().also { out -> list.forEach { flatten(it, 0, out) } }
-                            section(roots.filter { !it.checked }) to section(roots.filter { it.checked })
+                            if (flatView) {
+                                val all = section(roots)
+                                all.filter { !it.first.checked } to all.filter { it.first.checked }
+                            } else {
+                                section(roots.filter { !it.checked }) to section(roots.filter { it.checked })
+                            }
                         }
                     }
                     LazyColumn(
@@ -612,7 +710,7 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                     ) {
-                        if (isChecklist && unifiedThreads) {
+                        if (isChecklist && treeView) {
                             val (open, done) = unifiedEntries
                             items(open, key = { it.first.id }) { Bubble(it.first, it.second) }
                             if (open.isNotEmpty() && done.isNotEmpty()) {
@@ -707,22 +805,16 @@ fun ChatScreen(
         LinkDialog(
             url = pasted.url,
             onConfirm = { label, url ->
-                inputText = applyLink(inputText, pasted, label, url)
-                viewModel.saveDraft(inputText)
+                if (editTarget != null) {
+                    val t = applyLink(editValue.text, pasted, label, url)
+                    editValue = TextFieldValue(t, TextRange(t.length))
+                } else {
+                    inputText = applyLink(inputText, pasted, label, url)
+                    viewModel.saveDraft(inputText)
+                }
                 pendingLink = null
             },
             onDismiss = { pendingLink = null }
-        )
-    }
-
-    editTarget?.let { message ->
-        TextInputDialog(
-            title = "Edit message",
-            initialValue = message.text,
-            confirmLabel = "Save",
-            detectLinks = true,
-            onDismiss = { editTarget = null },
-            onConfirm = { newText -> viewModel.editMessage(message, newText); editTarget = null }
         )
     }
 
@@ -789,7 +881,7 @@ fun ChatScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     viewModel.deleteMessage(message)
                     deleteMessageTarget = null
                 }) { Text("Delete") }
@@ -806,7 +898,7 @@ fun ChatScreen(
             title = { Text("Delete ${selectedIds.size} ${if (selectedIds.size == 1) "item" else "items"}?") },
             text = { Text("Their threads are deleted too. This can't be undone.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     viewModel.deleteMessages(messages.filter { it.id in selectedIds })
                     showDeleteSelectedConfirm = false
                     exitSelectMode()
@@ -816,13 +908,48 @@ fun ChatScreen(
         )
     }
 
+    moveToNewChatIds?.let { ids ->
+        val first = messages.firstOrNull { it.id in ids } ?: messageTree.firstOrNull { it.message.id in ids }?.message
+        var newChatName by remember(ids) {
+            mutableStateOf(
+                first?.let { if (isTable) tableRowPreview(decodeTableRow(it.text)) else it.text.substringBefore('\n') } ?: ""
+            )
+        }
+        AlertDialog(
+            onDismissRequest = { moveToNewChatIds = null },
+            title = { Text("Move to a new chat?") },
+            text = {
+                Column {
+                    Text("${if (ids.size == 1) "This item" else "These ${ids.size} items"} will move to a new chat, with ${if (ids.size == 1) "its thread" else "their threads"}.")
+                    OutlinedTextField(
+                        value = newChatName,
+                        onValueChange = { newChatName = it },
+                        label = { Text("Chat name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                DialogConfirmButton(enabled = newChatName.isNotBlank(), onClick = {
+                    moveToNewChatIds = null
+                    viewModel.moveToNewChat(ids, newChatName) { ok ->
+                        Toast.makeText(context, if (ok) "Moved to a new chat" else "Nothing moved", Toast.LENGTH_SHORT).show()
+                    }
+                    exitSelectMode()
+                }) { Text("Move") }
+            },
+            dismissButton = { TextButton(onClick = { moveToNewChatIds = null }) { Text("Cancel") } }
+        )
+    }
+
     if (showConvertConfirm) {
         AlertDialog(
             onDismissRequest = { showConvertConfirm = false },
             title = { Text("Convert to checklist?") },
             text = { Text("Every message becomes an unchecked checklist item.") },
             confirmButton = {
-                TextButton(onClick = { viewModel.convertToChecklist(); showConvertConfirm = false }) { Text("Convert") }
+                DialogConfirmButton(onClick = { viewModel.convertToChecklist(); showConvertConfirm = false }) { Text("Convert") }
             },
             dismissButton = { TextButton(onClick = { showConvertConfirm = false }) { Text("Cancel") } }
         )
@@ -834,7 +961,7 @@ fun ChatScreen(
             title = { Text("Clear messages?") },
             text = { Text("All notes in this chat will be permanently deleted.") },
             confirmButton = {
-                TextButton(onClick = { viewModel.clearMessages(); showClearConfirm = false }) { Text("Clear") }
+                DialogConfirmButton(onClick = { viewModel.clearMessages(); showClearConfirm = false }) { Text("Clear") }
             },
             dismissButton = { TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") } }
         )
@@ -846,7 +973,7 @@ fun ChatScreen(
             title = { Text("Delete chat?") },
             text = { Text("\"${currentChat.title}\" and all its notes will be permanently deleted.") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     showDeleteConfirm = false
                     viewModel.deleteChatAndNotify(onChatDeleted)
                 }) { Text("Delete") }

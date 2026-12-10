@@ -109,7 +109,7 @@ fun ColorPickerDialog(initialColor: Int, onPick: (Int) -> Unit, onDismiss: () ->
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(color) }) { Text("OK") } },
+        confirmButton = { DialogConfirmButton(onClick = { onPick(color) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

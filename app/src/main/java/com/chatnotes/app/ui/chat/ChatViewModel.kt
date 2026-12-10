@@ -109,6 +109,10 @@ class ChatViewModel(
         viewModelScope.launch { repository.moveMessageIntoThread(messageId, targetMessageId) }
     }
 
+    fun moveToNewChat(messageIds: Collection<Long>, name: String, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch { onDone(repository.moveMessagesToNewChat(messageIds, name) != null) }
+    }
+
     fun openThread(message: Message, onReady: (Long) -> Unit) {
         viewModelScope.launch {
             val title = if (chat.value?.type == ChatType.TABLE) {

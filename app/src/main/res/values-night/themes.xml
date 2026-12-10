@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.ChatNotes" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0B141A</item>
-        <item name="android:windowBackground">#0B141A</item>
+        <item name="android:statusBarColor">#2A1C13</item>
+        <item name="android:windowBackground">#1B110B</item>
     </style>
 </resources>

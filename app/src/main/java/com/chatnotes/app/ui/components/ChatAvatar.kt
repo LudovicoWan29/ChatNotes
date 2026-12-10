@@ -34,7 +34,7 @@ fun ChatAvatar(
         Icon(
             imageVector = iconForEmoji(emoji),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.chatColors.avatarIcon,
             modifier = Modifier.size(size * 0.55f)
         )
     }

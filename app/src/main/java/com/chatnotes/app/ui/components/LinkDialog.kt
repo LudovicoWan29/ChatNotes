@@ -60,7 +60,7 @@ fun LinkDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            DialogConfirmButton(
                 enabled = link.isNotBlank(),
                 onClick = { onConfirm(label, link) }
             ) { Text("Add") }

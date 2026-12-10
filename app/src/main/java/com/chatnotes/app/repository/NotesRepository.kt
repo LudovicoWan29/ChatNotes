@@ -259,6 +259,22 @@ class NotesRepository(
      * backup is restored in full. Otherwise, it's a merge: top-level chats from the backup are
      * skipped when a chat with the same title and type already exists, to avoid duplicates.
      */
+    /** Merges a single-chat JSON export, a backup, or a Markdown note into the existing chats. Throws if unreadable. */
+    suspend fun importChatContent(content: String, colorSeed: Int): RestoreResult {
+        val payload = if (content.trimStart().startsWith("{")) {
+            com.chatnotes.app.backup.BackupJson.decodeFromString<BackupPayload>(content)
+        } else {
+            val chat = com.chatnotes.app.backup.MarkdownImporter.parse(
+                markdown = content,
+                fallbackTitle = "Imported note",
+                colorSeed = colorSeed,
+                now = System.currentTimeMillis()
+            ) ?: error("No messages found")
+            BackupPayload(exportedAt = System.currentTimeMillis(), chats = listOf(chat))
+        }
+        return restoreBackup(payload, wipeExisting = false)
+    }
+
     suspend fun restoreBackup(payload: BackupPayload, wipeExisting: Boolean): RestoreResult {
         return appDatabase.withTransaction {
             if (wipeExisting) {
@@ -553,6 +569,42 @@ class NotesRepository(
             if (message.checked) checkCompletedAncestors(message.id) else uncheckAncestors(message.id)
             checkParentIfThreadComplete(oldChatId)
             true
+        }
+
+    /**
+     * Moves the given messages, each with its own thread, into a brand-new top-level chat of the same
+     * type (table columns are copied). Returns the new chat's id, or null if nothing was moved.
+     */
+    suspend fun moveMessagesToNewChat(messageIds: Collection<Long>, name: String? = null): Long? =
+        appDatabase.withTransaction {
+            val messages = messageIds.mapNotNull { messageDao.getMessage(it) }
+                .sortedWith(compareBy({ it.chatId }, { it.sortOrder }, { it.id }))
+            val first = messages.firstOrNull() ?: return@withTransaction null
+            val source = chatDao.getChat(first.chatId) ?: return@withTransaction null
+            val title = if (source.type == ChatType.TABLE) {
+                tableRowPreview(decodeTableRow(first.text))
+            } else {
+                first.text.substringBefore('\n')
+            }.let { if (!name.isNullOrBlank()) name.trim() else it }.ifBlank { "New chat" }
+            val columns = if (source.type == ChatType.TABLE) {
+                tableColumnDao.getColumnsForChat(source.id).map { TableColumnSpec(it.name, it.columnType) }
+            } else emptyList()
+            val newChatId = createChat(
+                title = title,
+                emoji = source.emoji,
+                colorSeed = source.colorSeed,
+                type = source.type,
+                columns = columns,
+                folderId = source.folderId
+            )
+            messages.forEachIndexed { index, message ->
+                val oldChatId = message.chatId
+                messageDao.moveToChat(message.id, newChatId, index.toLong() + 1)
+                // The message's own thread travels with it; only its parent chat changes.
+                chatDao.setThreadParentChat(message.id, newChatId)
+                checkParentIfThreadComplete(oldChatId)
+            }
+            newChatId
         }
 
     /** After an item left a thread, the remaining items may all be checked: then check the thread's owner too. */
