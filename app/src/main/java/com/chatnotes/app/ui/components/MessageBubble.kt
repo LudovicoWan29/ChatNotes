@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
@@ -84,9 +85,25 @@ fun MessageBubble(
     val linkText = remember(message.text, linkColor) { linkifiedText(message.text, linkColor) }
     val maxBubbleWidth = LocalConfiguration.current.screenWidthDp.dp * 0.8f
 
+    // Same look as the intro demo: a small round arrow revealed behind the bubble.
     val replyAction = SwipeAction(
-        icon = rememberVectorPainter(Icons.AutoMirrored.Filled.ArrowForward),
-        background = MaterialTheme.chatColors.bubbleIncoming,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .padding(horizontal = 12.dp)
+                    .size(32.dp)
+                    .background(MaterialTheme.chatColors.bubbleIncoming, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = MaterialTheme.chatColors.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        },
+        background = Color.Transparent,
         onSwipe = onOpenThread
     )
 
