@@ -1,0 +1,27 @@
+Categories:
+  - Writing
+License: GPL-3.0-only
+AuthorName: Ludovico Venturi
+SourceCode: https://github.com/LudovicoWan29/ChatNotes
+IssueTracker: https://github.com/LudovicoWan29/ChatNotes/issues
+Changelog: https://github.com/LudovicoWan29/ChatNotes/releases
+
+AutoName: Chat Notes
+
+RepoType: git
+Repo: https://github.com/LudovicoWan29/ChatNotes.git
+
+Builds:
+  - versionName: 0.1.0-beta
+    versionCode: 1
+    commit: v0.1.0-beta
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version v%v
+UpdateCheckMode: Tags
+UpdateCheckData: 
+  app/build.gradle.kts|versionCode\s*=\s*(\d+)|.|versionName\s*=\s*"([^"]+)"
+CurrentVersion: 0.1.0-beta
+CurrentVersionCode: 1
